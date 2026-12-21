@@ -1,5 +1,7 @@
 package com.polezhaiev.avtodiva.service.student;
 
+import com.polezhaiev.avtodiva.exception.ConflictException;
+import com.polezhaiev.avtodiva.exception.EntityNotFoundException;
 import com.polezhaiev.avtodiva.dto.student.CreateStudentRequestDto;
 import com.polezhaiev.avtodiva.dto.student.StudentResponseDto;
 import com.polezhaiev.avtodiva.dto.student.StudentSearchParametersDto;
@@ -32,7 +34,7 @@ public class StudentService {
         if (studentRepository.existsByPhoneNumber(
                 requestDto.getPhoneNumber())
         ) {
-            throw new IllegalStateException(
+            throw new ConflictException(
                     "Student with phone number '" + requestDto.getPhoneNumber() + "' already exists!"
             );
         }
@@ -63,7 +65,7 @@ public class StudentService {
 
     public StudentResponseDto findById(Long id) {
         Student studentFromRepo = studentRepository.findById(id).orElseThrow(
-                () -> new RuntimeException("Can't find student by id: " + id)
+                () -> new EntityNotFoundException("Can't find student by id: " + id)
         );
 
         return studentMapper.toResponseDto(studentFromRepo);
@@ -77,7 +79,7 @@ public class StudentService {
 
     public void deleteById(Long id) {
         Student studentFromRepo = studentRepository.findById(id).orElseThrow(
-                () -> new RuntimeException("Can't find student by id: " + id)
+                () -> new EntityNotFoundException("Can't find student by id: " + id)
         );
 
         scheduleSlotService.clearSlotsByStudentId(id);
@@ -87,7 +89,7 @@ public class StudentService {
 
     public StudentResponseDto updateById(Long id, UpdateStudentRequestDto requestDto) {
         Student studentFromRepo = studentRepository.findById(id).orElseThrow(
-                () -> new RuntimeException("Can't find student by id: " + id)
+                () -> new EntityNotFoundException("Can't find student by id: " + id)
         );
 
         String cleanPhone = requestDto.getPhoneNumber().replaceAll("\\D", "");
@@ -99,7 +101,7 @@ public class StudentService {
 
         if (isNameChanged || isPhoneChanged) {
             if (studentRepository.existsByPhoneNumber(requestDto.getPhoneNumber())) {
-                throw new IllegalStateException(
+                throw new ConflictException(
                         "Student with phone number: " + requestDto.getPhoneNumber() + " already exists!"
                 );
             }

@@ -1,0 +1,16 @@
+# Test profile. Datasource is provided by the Testcontainers PostgreSQL container via @ServiceConnection,
+# Liquibase applies the real migrations from db/changelog.
+BATCH_SIZE: 50
+
+jwt:
+  # HS256 requires a key of at least 256 bits
+  secret: test-secret-key-for-integration-tests-only-0123456789abcdef
+  expiration: 3600000
+
+cors:
+  allowed-origins: http://localhost:3000
+
+logging:
+  level:
+    org.testcontainers: INFO
+    org.springframework.security: INFO

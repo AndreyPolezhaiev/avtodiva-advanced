@@ -1,5 +1,6 @@
 package com.polezhaiev.avtodiva.service.weekend;
 
+import com.polezhaiev.avtodiva.exception.EntityNotFoundException;
 import com.polezhaiev.avtodiva.dto.weekend.CreateWeekendRequestDto;
 import com.polezhaiev.avtodiva.dto.weekend.UpdateWeekendRequestDto;
 import com.polezhaiev.avtodiva.dto.weekend.WeekendResponseDto;
@@ -28,7 +29,7 @@ public class WeekendService {
 
     public List<WeekendResponseDto> saveAll(List<CreateWeekendRequestDto> requestDto) {
         Instructor instructor = instructorRepository.findById(requestDto.getFirst().getInstructorId()).orElseThrow(
-                () -> new RuntimeException("Can't find instructor by id: " + requestDto.getFirst().getInstructorId())
+                () -> new EntityNotFoundException("Can't find instructor by id: " + requestDto.getFirst().getInstructorId())
         );
 
         List<Weekend> weekends = requestDto.stream()
@@ -55,7 +56,7 @@ public class WeekendService {
 
     public WeekendResponseDto findById(Long id) {
         Weekend weekendFromRepo = weekendRepository.findByIdWithInstructor(id).orElseThrow(
-                () -> new RuntimeException("Can't find weekend by id: " + id)
+                () -> new EntityNotFoundException("Can't find weekend by id: " + id)
         );
 
         return weekendMapper.toResponseDto(weekendFromRepo);
@@ -63,7 +64,7 @@ public class WeekendService {
 
     public void deleteById(Long id) {
         Weekend weekendFromRepo = weekendRepository.findById(id).orElseThrow(
-                () -> new RuntimeException("Can't find weekend by id: " + id)
+                () -> new EntityNotFoundException("Can't find weekend by id: " + id)
         );
 
         weekendRepository.delete(weekendFromRepo);
@@ -71,11 +72,11 @@ public class WeekendService {
 
     public WeekendResponseDto updateById(Long id, UpdateWeekendRequestDto requestDto) {
         Weekend weekendFromRepo = weekendRepository.findByIdWithInstructor(id).orElseThrow(
-                () -> new RuntimeException("Can't find weekend by id: " + id)
+                () -> new EntityNotFoundException("Can't find weekend by id: " + id)
         );
 
         Instructor instructor = instructorRepository.findById(requestDto.getInstructorId()).orElseThrow(
-                () -> new RuntimeException("Can't find instructor by id: " + requestDto.getInstructorId())
+                () -> new EntityNotFoundException("Can't find instructor by id: " + requestDto.getInstructorId())
         );
 
         weekendFromRepo.setDate(requestDto.getDate());

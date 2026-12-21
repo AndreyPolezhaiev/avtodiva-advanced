@@ -1,5 +1,7 @@
 package com.polezhaiev.avtodiva.service.user;
 
+import com.polezhaiev.avtodiva.exception.ConflictException;
+import com.polezhaiev.avtodiva.exception.EntityNotFoundException;
 import com.polezhaiev.avtodiva.dto.user.UpdateUserRolesRequestDto;
 import com.polezhaiev.avtodiva.dto.user.UserRegistrationRequestDto;
 import com.polezhaiev.avtodiva.dto.user.UserResponseDto;
@@ -29,7 +31,7 @@ public class UserService {
 
     public void register(UserRegistrationRequestDto requestDto) {
         if (userRepository.findByEmail(requestDto.getEmail()).isPresent()) {
-            throw new RuntimeException("User with this email already exists: " + requestDto.getEmail());
+            throw new ConflictException("User with this email already exists: " + requestDto.getEmail());
         }
 
         User user = userMapper.toModel(requestDto);
@@ -48,11 +50,11 @@ public class UserService {
 
     public void updateUserRoles(Long userId, UpdateUserRolesRequestDto requestDto) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
+                .orElseThrow(() -> new EntityNotFoundException("User not found with id: " + userId));
 
         Set<Role> newRoles = requestDto.roleNames().stream()
                 .map(roleName -> roleRepository.findByName(roleName)
-                        .orElseThrow(() -> new RuntimeException("Role not found: " + roleName)))
+                        .orElseThrow(() -> new EntityNotFoundException("Role not found: " + roleName)))
                 .collect(Collectors.toSet());
 
         user.setRoles(newRoles);
@@ -69,7 +71,7 @@ public class UserService {
 
     public void deleteById(Long id) {
         User user = userRepository.findById(id).orElseThrow(
-                () -> new RuntimeException("There is no registered user by id: " + id)
+                () -> new EntityNotFoundException("There is no registered user by id: " + id)
         );
 
         userRepository.delete(user);

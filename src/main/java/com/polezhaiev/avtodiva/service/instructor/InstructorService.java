@@ -1,5 +1,7 @@
 package com.polezhaiev.avtodiva.service.instructor;
 
+import com.polezhaiev.avtodiva.exception.ConflictException;
+import com.polezhaiev.avtodiva.exception.EntityNotFoundException;
 import com.polezhaiev.avtodiva.dto.instructor.CreateInstructorRequestDto;
 import com.polezhaiev.avtodiva.dto.instructor.InstructorDetailedResponseDto;
 import com.polezhaiev.avtodiva.dto.instructor.InstructorResponseDto;
@@ -26,7 +28,7 @@ public class InstructorService {
 
     public InstructorResponseDto save(CreateInstructorRequestDto requestDto) {
         if (instructorRepository.existsByNameIgnoreCase(requestDto.getName())) {
-            throw new IllegalStateException("Instructor with name '" + requestDto.getName() + "' already exists!");
+            throw new ConflictException("Instructor with name '" + requestDto.getName() + "' already exists!");
         }
 
         Instructor instructor = instructorMapper.toModel(requestDto);
@@ -50,7 +52,7 @@ public class InstructorService {
 
     public InstructorResponseDto findById(Long id) {
         Instructor instructorFromRepo = instructorRepository.findById(id).orElseThrow(
-                () -> new RuntimeException("Can't find instructor by id: " + id)
+                () -> new EntityNotFoundException("Can't find instructor by id: " + id)
         );
 
         return instructorMapper.toResponseDto(instructorFromRepo);
@@ -58,7 +60,7 @@ public class InstructorService {
 
     public InstructorDetailedResponseDto findDetailedById(Long id) {
         Instructor instructorFromRepo = instructorRepository.findById(id).orElseThrow(
-                () -> new RuntimeException("Can't find instructor by id: " + id)
+                () -> new EntityNotFoundException("Can't find instructor by id: " + id)
         );
 
         return instructorMapper.toDetailedResponseDto(instructorFromRepo);
@@ -66,7 +68,7 @@ public class InstructorService {
 
     public void deleteById(Long id) {
         Instructor instructorFromRepo = instructorRepository.findById(id).orElseThrow(
-                () -> new RuntimeException("Can't find instructor by id: " + id)
+                () -> new EntityNotFoundException("Can't find instructor by id: " + id)
         );
 
         scheduleSlotService.deleteSlotsByInstructorId(id);
@@ -76,7 +78,7 @@ public class InstructorService {
 
     public InstructorResponseDto updateById(Long id, CreateInstructorRequestDto requestDto) {
         Instructor instructorFromRepo = instructorRepository.findById(id).orElseThrow(
-                () -> new RuntimeException("Can't find instructor by id: " + id)
+                () -> new EntityNotFoundException("Can't find instructor by id: " + id)
         );
 
         instructorFromRepo.setName(requestDto.getName());

@@ -1,5 +1,6 @@
 package com.polezhaiev.avtodiva.service.schedule;
 
+import com.polezhaiev.avtodiva.exception.EntityNotFoundException;
 import com.polezhaiev.avtodiva.dto.schedule.CreateScheduleSlotRequestDto;
 import com.polezhaiev.avtodiva.dto.schedule.SlotSearchParametersDto;
 import com.polezhaiev.avtodiva.dto.schedule.ScheduleSlotResponseDto;
@@ -35,13 +36,13 @@ public class ScheduleSlotService {
         scheduleValidatorService.checkScheduleConflicts(requestDto);
 
         Instructor instructor = instructorRepository.findById(requestDto.getInstructorId()).orElseThrow(
-                () -> new RuntimeException("Can't find instructor by id: " + requestDto.getInstructorId())
+                () -> new EntityNotFoundException("Can't find instructor by id: " + requestDto.getInstructorId())
         );
         Car car = carRepository.findById(requestDto.getCarId()).orElseThrow(
-                () -> new RuntimeException("Can't find car by id: " + requestDto.getCarId())
+                () -> new EntityNotFoundException("Can't find car by id: " + requestDto.getCarId())
         );
         Student student = studentRepository.findById(requestDto.getStudentId()).orElseThrow(
-                () -> new RuntimeException("Can't find student by id: " + requestDto.getStudentId())
+                () -> new EntityNotFoundException("Can't find student by id: " + requestDto.getStudentId())
         );
 
         ScheduleSlot newSlot = scheduleSlotMapper.toModel(requestDto);
@@ -85,7 +86,7 @@ public class ScheduleSlotService {
 
     public ScheduleSlotResponseDto findById(Long id) {
         ScheduleSlot scheduleSlotFromRepo = scheduleSlotRepository.findSlotById(id).orElseThrow(
-                () -> new RuntimeException("Can't find slot by id: " + id)
+                () -> new EntityNotFoundException("Can't find slot by id: " + id)
         );
 
         return scheduleSlotMapper.toResponseDto(scheduleSlotFromRepo);
@@ -104,7 +105,7 @@ public class ScheduleSlotService {
      */
     public void deleteById(Long id) {
         ScheduleSlot scheduleSlotFromRepo = scheduleSlotRepository.findSlotById(id).orElseThrow(
-                () -> new RuntimeException("Can't find slot by id: " + id)
+                () -> new EntityNotFoundException("Can't find slot by id: " + id)
         );
 
         scheduleSlotFromRepo.setStudent(null);
@@ -129,7 +130,7 @@ public class ScheduleSlotService {
 
     public ScheduleSlotResponseDto updateById(Long id, UpdateScheduleSlotRequestDto requestDto) {
         ScheduleSlot existing = scheduleSlotRepository.findSlotById(id).orElseThrow(
-                () -> new IllegalArgumentException("Can't find slot by id: " + id)
+                () -> new EntityNotFoundException("Can't find slot by id: " + id)
         );
 
         if (scheduleValidatorService.areKeyFieldsChanged(existing, requestDto)) {
@@ -139,16 +140,16 @@ public class ScheduleSlotService {
         Student student = null;
         if (requestDto.getStudentId() != null) {
             student = studentRepository.findById(requestDto.getStudentId()).orElseThrow(
-                    () -> new RuntimeException("Can't find student by id: " + requestDto.getStudentId())
+                    () -> new EntityNotFoundException("Can't find student by id: " + requestDto.getStudentId())
             );
         }
 
         Instructor instructor = instructorRepository.findById(requestDto.getInstructorId()).orElseThrow(
-                () -> new RuntimeException("Can't find instructor by id: " + requestDto.getInstructorId())
+                () -> new EntityNotFoundException("Can't find instructor by id: " + requestDto.getInstructorId())
         );
 
         Car car = carRepository.findById(requestDto.getCarId()).orElseThrow(
-                () -> new RuntimeException("Can't find car by id: " + requestDto.getCarId())
+                () -> new EntityNotFoundException("Can't find car by id: " + requestDto.getCarId())
         );
 
         existing.setDescription(requestDto.getDescription());
