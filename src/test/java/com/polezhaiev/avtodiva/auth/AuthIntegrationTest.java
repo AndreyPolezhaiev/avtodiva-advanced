@@ -2,16 +2,21 @@ package com.polezhaiev.avtodiva.auth;
 
 import com.polezhaiev.avtodiva.AbstractIntegrationTest;
 import com.polezhaiev.avtodiva.model.auth.RoleName;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import java.nio.charset.StandardCharsets;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.JsonNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.in;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -21,6 +26,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AuthIntegrationTest extends AbstractIntegrationTest {
 
     private static final String EMAIL = "student@avtodiva.test";
+
+    @Value("${jwt.secret}")
+    private String jwtSecret;
 
     private ResultActions register(String email, String password, String repeatPassword) throws Exception {
         return mockMvc.perform(post("/api/auth/registration")
@@ -34,6 +42,11 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
                 ))));
     }
 
+    private String registerAndLoginAsUser() throws Exception {
+        register(EMAIL, PASSWORD, PASSWORD).andExpect(status().isCreated());
+        return login(EMAIL, PASSWORD);
+    }
+
     @Test
     void registration_createsUserWithRoleUser_andLoginReturnsJwt() throws Exception {
         register(EMAIL, PASSWORD, PASSWORD).andExpect(status().isCreated());
@@ -45,6 +58,14 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 
         String token = login(EMAIL, PASSWORD);
         assertThat(token.split("\\.")).hasSize(3);
+    }
+
+    @Test
+    void validToken_givesAccessToAuthenticatedEndpoint() throws Exception {
+        String adminToken = adminToken();
+
+        mockMvc.perform(get("/api/students/all").header("Authorization", bearer(adminToken)))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -81,38 +102,95 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void protectedEndpoint_withoutToken_isRejected() throws Exception {
+    void request_withoutToken_returns401() throws Exception {
         mockMvc.perform(get("/api/students/all"))
-                .andExpect(status().is(in(List.of(401, 403))));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.error").value("Unauthorized"))
+                .andExpect(jsonPath("$.message").value("Authentication is required to access this resource"))
+                .andExpect(jsonPath("$.path").value("/api/students/all"))
+                .andExpect(jsonPath("$.timestamp").exists());
     }
 
     @Test
-    void protectedEndpoint_withInvalidToken_isRejected() throws Exception {
+    void request_withInvalidToken_returns401() throws Exception {
         mockMvc.perform(get("/api/students/all").header("Authorization", bearer("not.a.jwt")))
-                .andExpect(status().is(in(List.of(401, 403))));
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
-    void adminEndpoints_areForbiddenForRoleUser() throws Exception {
-        register(EMAIL, PASSWORD, PASSWORD).andExpect(status().isCreated());
+    void request_withTokenSignedByAnotherKey_returns401() throws Exception {
+        String forged = Jwts.builder()
+                .subject("admin@avtodiva.test")
+                .claim("roles", List.of("ROLE_ADMIN"))
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 60_000))
+                .signWith(Keys.hmacShaKeyFor(
+                        "another-secret-key-another-secret-key-0123456789".getBytes(StandardCharsets.UTF_8)))
+                .compact();
+
+        mockMvc.perform(get("/api/students/all").header("Authorization", bearer(forged)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void request_withExpiredToken_returns401() throws Exception {
+        adminToken(); // the user exists, only the token is expired
+        String expired = Jwts.builder()
+                .subject("admin@avtodiva.test")
+                .claim("roles", List.of("ROLE_ADMIN"))
+                .issuedAt(new Date(System.currentTimeMillis() - 120_000))
+                .expiration(new Date(System.currentTimeMillis() - 60_000))
+                .signWith(Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8)))
+                .compact();
+
+        mockMvc.perform(get("/api/students/all").header("Authorization", bearer(expired)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void request_withTokenOfDeletedUser_returns401() throws Exception {
+        String userToken = registerAndLoginAsUser();
         long userId = userRepository.findByEmail(EMAIL).orElseThrow().getId();
-        String userToken = login(EMAIL, PASSWORD);
+
+        mockMvc.perform(delete("/api/users/{id}", userId).header("Authorization", bearer(adminToken())))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/students/all").header("Authorization", bearer(userToken)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.error").value("Unauthorized"))
+                .andExpect(jsonPath("$.message").value("Authentication is required to access this resource"))
+                .andExpect(jsonPath("$.path").value("/api/students/all"))
+                .andExpect(jsonPath("$.timestamp").exists());
+    }
+
+    @Test
+    void adminApi_withRoleUser_returns403() throws Exception {
+        String userToken = registerAndLoginAsUser();
+        long userId = userRepository.findByEmail(EMAIL).orElseThrow().getId();
 
         mockMvc.perform(put("/api/admin/users/{id}/roles", userId)
                         .header("Authorization", bearer(userToken))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(Map.of("roleNames", List.of("ROLE_ADMIN")))))
-                .andExpect(status().isForbidden());
-
-        mockMvc.perform(get("/api/users/all").header("Authorization", bearer(userToken)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
 
         assertThat(userRepository.findByEmail(EMAIL).orElseThrow().getRoles())
                 .extracting(role -> role.getName()).containsExactly(RoleName.ROLE_USER);
     }
 
     @Test
-    void adminEndpoint_allowsRoleAdminToChangeRoles() throws Exception {
+    void adminOnlyEndpoint_withRoleUser_returns403() throws Exception {
+        String userToken = registerAndLoginAsUser();
+
+        mockMvc.perform(get("/api/users/all").header("Authorization", bearer(userToken)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminApi_withRoleAdmin_changesRoles() throws Exception {
         String adminToken = adminToken();
         register(EMAIL, PASSWORD, PASSWORD).andExpect(status().isCreated());
         long userId = userRepository.findByEmail(EMAIL).orElseThrow().getId();
@@ -135,7 +213,7 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void adminEndpoint_forUnknownUser_returns404() throws Exception {
+    void adminApi_forUnknownUser_returns404() throws Exception {
         mockMvc.perform(put("/api/admin/users/{id}/roles", 999_999)
                         .header("Authorization", bearer(adminToken()))
                         .contentType(MediaType.APPLICATION_JSON)

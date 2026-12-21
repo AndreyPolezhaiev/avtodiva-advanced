@@ -14,11 +14,11 @@ import java.util.Optional;
 public interface InstructorRepository extends JpaRepository<Instructor, Long> {
     boolean existsByNameIgnoreCase(String name);
 
-    @Query("SELECT i FROM Instructor i")
+    @Query("SELECT i FROM Instructor i WHERE i.id IN :ids")
     @EntityGraph(attributePaths = {"scheduleTemplate", "scheduleTemplate.intervals"})
     List<Instructor> findAllWithIntervalsById(@Param("ids") List<Long> ids);
 
-    @Query("SELECT i FROM Instructor i WHERE i.id IN :ids")
+    @Query("SELECT i FROM Instructor i")
     @EntityGraph(attributePaths = {"scheduleTemplate", "scheduleTemplate.intervals"})
     List<Instructor> findAllWithIntervals();
 }

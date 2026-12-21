@@ -104,10 +104,10 @@ class ScheduleSlotIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void create_withSameInstructorAtSameTime_returns409() throws Exception {
+    void create_withSameInstructorOverlappingTimeDifferentCar_returns409() throws Exception {
         createSlotId(slot(instructorA, carX, student1, "10:00", "11:00"));
 
-        createSlot(slot(instructorA, carY, student2, "10:00", "11:00"))
+        createSlot(slot(instructorA, carY, student2, "10:30", "11:30"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.message").value("That car or instructor is already busy at this time!"))
@@ -117,11 +117,12 @@ class ScheduleSlotIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void create_withSameCarAtSameTime_returns409() throws Exception {
+    void create_withSameCarOverlappingTimeDifferentInstructor_returns409() throws Exception {
         createSlotId(slot(instructorA, carX, student1, "10:00", "11:00"));
 
-        createSlot(slot(instructorB, carX, student2, "10:00", "11:00"))
-                .andExpect(status().isConflict());
+        createSlot(slot(instructorB, carX, student2, "10:30", "11:30"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("That car or instructor is already busy at this time!"));
 
         assertThat(activeSlotCount()).isEqualTo(1);
     }
@@ -140,15 +141,19 @@ class ScheduleSlotIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isConflict());
     }
 
-    @ParameterizedTest(name = "{0}-{1} is adjacent to 10:00-11:00")
-    @CsvSource({
-            "11:00, 12:00",
-            "09:00, 10:00"
-    })
-    void create_adjacentToExistingSlot_isNotAConflict(String start, String end) throws Exception {
+    @Test
+    void create_slotStartingWhenAnotherEnds_isNotAConflict() throws Exception {
         createSlotId(slot(instructorA, carX, student1, "10:00", "11:00"));
 
-        createSlot(slot(instructorA, carX, student2, start, end))
+        createSlot(slot(instructorA, carX, student2, "11:00", "12:00"))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void create_slotEndingWhenAnotherStarts_isNotAConflict() throws Exception {
+        createSlotId(slot(instructorA, carX, student1, "10:00", "11:00"));
+
+        createSlot(slot(instructorA, carX, student2, "09:00", "10:00"))
                 .andExpect(status().isCreated());
     }
 
@@ -178,7 +183,7 @@ class ScheduleSlotIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void update_withUnchangedTime_doesNotConflictWithItself() throws Exception {
+    void update_withUnchangedTime_doesNotConflictWithItself_returns200() throws Exception {
         long id = createSlotId(slot(instructorA, carX, student1, "10:00", "11:00"));
 
         Map<String, Object> body = slot(instructorA, carX, student1, "10:00", "11:00");
@@ -207,6 +212,14 @@ class ScheduleSlotIntegrationTest extends AbstractIntegrationTest {
         updateSlot(second, slot(instructorA, carX, student2, "10:30", "11:30"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("This instructor or car is already busy at this time!"));
+    }
+
+    @Test
+    void getById_unknownSlot_returns404() throws Exception {
+        mockMvc.perform(get("/api/schedule/{id}", 999_999).header("Authorization", bearer(token)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value("Can't find slot by id: 999999"));
     }
 
     @Test

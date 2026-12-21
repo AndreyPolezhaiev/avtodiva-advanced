@@ -9,12 +9,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class SlotGeneratorIntegrationTest extends AbstractIntegrationTest {
@@ -53,8 +56,6 @@ class SlotGeneratorIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk());
     }
 
-    // NOTE: instructorIds/carIds are always passed explicitly. See the report on
-    // InstructorRepository.findAllWithIntervals / findAllWithIntervalsById: their queries are swapped.
     private void generate(int days, long... instructorIds) throws Exception {
         mockMvc.perform(post("/api/slot-generator/generate")
                         .header("Authorization", bearer(token))
@@ -64,6 +65,57 @@ class SlotGeneratorIntegrationTest extends AbstractIntegrationTest {
                                 "carIds", List.of(carId),
                                 "days", days))))
                 .andExpect(status().isOk());
+    }
+
+    private ResultActions generateRaw(Map<String, Object> body) throws Exception {
+        return mockMvc.perform(post("/api/slot-generator/generate")
+                .header("Authorization", bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(body)));
+    }
+
+    private static final String NOTHING_TO_GENERATE =
+            "Can't generate slots: no cars or instructors found for the request";
+
+    @Test
+    void generate_whenNoCarsExist_returns400() throws Exception {
+        mockMvc.perform(delete("/api/cars/{id}", carId).header("Authorization", bearer(token)))
+                .andExpect(status().isNoContent());
+
+        generateRaw(Map.of("instructorIds", List.of(instructorId), "days", 1))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value(NOTHING_TO_GENERATE))
+                .andExpect(jsonPath("$.path").value("/api/slot-generator/generate"));
+    }
+
+    @Test
+    void generate_withUnknownCarIds_returns400() throws Exception {
+        generateRaw(Map.of("instructorIds", List.of(instructorId), "carIds", List.of(999_999), "days", 1))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(NOTHING_TO_GENERATE));
+    }
+
+    @Test
+    void generate_whenNoInstructorsExist_returns400() throws Exception {
+        mockMvc.perform(delete("/api/instructors/{id}", instructorId).header("Authorization", bearer(token)))
+                .andExpect(status().isNoContent());
+
+        generateRaw(Map.of("carIds", List.of(carId), "days", 1))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(NOTHING_TO_GENERATE));
+    }
+
+    @Test
+    void generate_withUnknownInstructorIds_returns400() throws Exception {
+        setTemplate(instructorId, TEMPLATE); // an existing instructor that was NOT requested
+
+        generateRaw(Map.of("instructorIds", List.of(999_999), "carIds", List.of(carId), "days", 1))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(NOTHING_TO_GENERATE));
+
+        assertThat(slotsInDb()).isEmpty();
     }
 
     private record GeneratedSlot(long instructorId, LocalDate date, LocalTime start, LocalTime end, boolean booked) {
@@ -122,6 +174,33 @@ class SlotGeneratorIntegrationTest extends AbstractIntegrationTest {
         assertThat(slots).hasSize(4 * TEMPLATE.size());
         assertThat(slots).extracting(GeneratedSlot::date).containsOnly(
                 today, today.plusDays(1), today.plusDays(2), today.plusDays(3));
+    }
+
+    @Test
+    void generate_withInstructorIds_generatesOnlyForRequestedInstructors() throws Exception {
+        long other = createInstructor(token, "Instructor B");
+        setTemplate(instructorId, TEMPLATE);
+        setTemplate(other, TEMPLATE);
+
+        generate(1, instructorId);
+
+        assertThat(slotsInDb())
+                .hasSize(TEMPLATE.size())
+                .extracting(GeneratedSlot::instructorId).containsOnly(instructorId);
+    }
+
+    @Test
+    void generate_withoutInstructorIds_generatesForAllInstructors() throws Exception {
+        long other = createInstructor(token, "Instructor B");
+        setTemplate(instructorId, TEMPLATE);
+        setTemplate(other, TEMPLATE);
+
+        generateRaw(Map.of("carIds", List.of(carId), "days", 1))
+                .andExpect(status().isOk());
+
+        assertThat(slotsInDb())
+                .hasSize(2 * TEMPLATE.size())
+                .extracting(GeneratedSlot::instructorId).containsOnly(instructorId, other);
     }
 
     @Test

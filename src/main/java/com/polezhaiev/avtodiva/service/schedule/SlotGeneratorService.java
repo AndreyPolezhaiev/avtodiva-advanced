@@ -1,5 +1,6 @@
 package com.polezhaiev.avtodiva.service.schedule;
 
+import com.polezhaiev.avtodiva.exception.BadRequestException;
 import com.polezhaiev.avtodiva.dto.schedule.generation.InstructorCarMaxDateDto;
 import com.polezhaiev.avtodiva.dto.schedule.generation.SlotGenerationRequestDto;
 import com.polezhaiev.avtodiva.model.Car;
@@ -43,7 +44,7 @@ public class SlotGeneratorService {
                 : carRepository.findAllById(requestDto.getCarIds());
 
         if (instructors.isEmpty() || cars.isEmpty()) {
-            throw new IllegalStateException("Can't generate slots: Cars or Instructors don't exists");
+            throw new BadRequestException("Can't generate slots: no cars or instructors found for the request");
         }
 
         List<ScheduleSlot> newSlots = new ArrayList<>();

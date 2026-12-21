@@ -22,6 +22,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    static final String INTERNAL_ERROR_MESSAGE = "Internal server error";
 
     @ExceptionHandler(EntityNotFoundException.class)
     public ResponseEntity<ErrorResponseDto> handleNotFound(EntityNotFoundException ex, HttpServletRequest request) {
@@ -31,6 +32,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<ErrorResponseDto> handleConflict(ConflictException ex, HttpServletRequest request) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(BadRequestException.class)
+    public ResponseEntity<ErrorResponseDto> handleBadRequest(BadRequestException ex, HttpServletRequest request) {
+        return build(HttpStatus.BAD_REQUEST, ex.getMessage(), request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -62,9 +68,18 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, message, request);
     }
 
-    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
-    public ResponseEntity<ErrorResponseDto> handleUnreadableRequest(Exception ex, HttpServletRequest request) {
-        return build(HttpStatus.BAD_REQUEST, "Malformed request: " + ex.getMessage(), request);
+    // Parser messages contain Java class names, so they are logged but not returned to the client
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponseDto> handleUnreadableBody(HttpMessageNotReadableException ex,
+                                                                 HttpServletRequest request) {
+        log.debug("Unreadable request body on {} {}", request.getMethod(), request.getRequestURI(), ex);
+        return build(HttpStatus.BAD_REQUEST, "Malformed request body", request);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponseDto> handleTypeMismatch(MethodArgumentTypeMismatchException ex,
+                                                               HttpServletRequest request) {
+        return build(HttpStatus.BAD_REQUEST, "Invalid value for parameter '" + ex.getName() + "'", request);
     }
 
     // Security exceptions thrown inside controllers (@PreAuthorize, login) must keep their 401/403 semantics
@@ -83,13 +98,13 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponseDto> handleOther(Exception ex, HttpServletRequest request) {
-        // Spring MVC's own exceptions (404 no handler, 405 method not allowed, ...) carry their status
-        if (ex instanceof ErrorResponse errorResponse) {
-            HttpStatusCode status = errorResponse.getStatusCode();
-            return build(status, ex.getMessage(), request);
+        // Spring MVC's own 4xx exceptions (404 no handler, 405 method not allowed, ...) carry their status
+        if (ex instanceof ErrorResponse errorResponse && errorResponse.getStatusCode().is4xxClientError()) {
+            return build(errorResponse.getStatusCode(), ex.getMessage(), request);
         }
+        // Never expose internals (exception message, SQL, class names) to the client; the full error goes to the log
         log.error("Unhandled exception on {} {}", request.getMethod(), request.getRequestURI(), ex);
-        return build(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage(), request);
+        return build(HttpStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE, request);
     }
 
     private ResponseEntity<ErrorResponseDto> build(HttpStatusCode status, String message, HttpServletRequest request) {
