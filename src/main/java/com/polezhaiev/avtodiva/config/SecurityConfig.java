@@ -1,5 +1,6 @@
 package com.polezhaiev.avtodiva.config;
 
+import com.polezhaiev.avtodiva.security.JsonAuthenticationEntryPoint;
 import com.polezhaiev.avtodiva.security.JwtAuthenticationFilter;
 
 import java.util.Arrays;
@@ -32,6 +33,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
     private final UserDetailsService userDetailsService;
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final JsonAuthenticationEntryPoint authenticationEntryPoint;
     @Value("${cors.allowed-origins}")
     private String[] allowedOrigins;
 
@@ -52,6 +54,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**", "/error", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .anyRequest().authenticated()
                 )
+
+                // no/invalid/expired JWT -> 401 instead of the default 403
+                .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(authenticationEntryPoint))
 
                 .userDetailsService(userDetailsService)
 

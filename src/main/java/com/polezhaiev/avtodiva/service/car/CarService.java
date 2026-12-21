@@ -1,5 +1,7 @@
 package com.polezhaiev.avtodiva.service.car;
 
+import com.polezhaiev.avtodiva.exception.ConflictException;
+import com.polezhaiev.avtodiva.exception.EntityNotFoundException;
 import com.polezhaiev.avtodiva.dto.car.CarResponseDto;
 import com.polezhaiev.avtodiva.dto.car.CreateCarRequestDto;
 import com.polezhaiev.avtodiva.mapper.CarMapper;
@@ -24,7 +26,7 @@ public class CarService {
 
     public CarResponseDto save(CreateCarRequestDto requestDto) {
         if (carRepository.existsByNameIgnoreCase(requestDto.getName())) {
-            throw new IllegalStateException("Car with name '" + requestDto.getName() + "' already exists!");
+            throw new ConflictException("Car with name '" + requestDto.getName() + "' already exists!");
         }
 
         Car car = carMapper.toModel(requestDto);
@@ -44,7 +46,7 @@ public class CarService {
 
     public CarResponseDto findById(Long id) {
         Car carFromRepo = carRepository.findById(id).orElseThrow(
-                () -> new RuntimeException("Can't find car by id: " + id)
+                () -> new EntityNotFoundException("Can't find car by id: " + id)
         );
 
         return carMapper.toResponseDto(carFromRepo);
@@ -52,7 +54,7 @@ public class CarService {
 
     public void deleteById(Long id) {
         Car carFromRepo = carRepository.findById(id).orElseThrow(
-                () -> new RuntimeException("Can't find car by id: " + id)
+                () -> new EntityNotFoundException("Can't find car by id: " + id)
         );
 
         scheduleSlotService.deleteSlotsByCarId(id);
@@ -62,7 +64,7 @@ public class CarService {
 
     public CarResponseDto updateById(Long id, CreateCarRequestDto requestDto) {
         Car carFromRepo = carRepository.findById(id).orElseThrow(
-                () -> new RuntimeException("Can't find car by id: " + id)
+                () -> new EntityNotFoundException("Can't find car by id: " + id)
         );
 
         carFromRepo.setName(requestDto.getName());

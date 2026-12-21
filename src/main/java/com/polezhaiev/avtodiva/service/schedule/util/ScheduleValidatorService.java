@@ -1,5 +1,6 @@
 package com.polezhaiev.avtodiva.service.schedule.util;
 
+import com.polezhaiev.avtodiva.exception.ConflictException;
 import com.polezhaiev.avtodiva.dto.schedule.CreateScheduleSlotRequestDto;
 import com.polezhaiev.avtodiva.dto.schedule.UpdateScheduleSlotRequestDto;
 import com.polezhaiev.avtodiva.model.ScheduleSlot;
@@ -21,7 +22,7 @@ public class ScheduleValidatorService {
                 requestDto.getStartTime(),
                 requestDto.getEndTime()
         )) {
-            throw new IllegalStateException("The slot falls during off/non-working hours!");
+            throw new ConflictException("The slot falls during off/non-working hours!");
         }
 
         if (scheduleSlotRepository.existsBookedInstructorAndCarConflict(
@@ -31,7 +32,7 @@ public class ScheduleValidatorService {
                 requestDto.getStartTime(),
                 requestDto.getEndTime()
         )) {
-            throw new IllegalStateException("That car or instructor is already busy at this time!");
+            throw new ConflictException("That car or instructor is already busy at this time!");
         }
     }
 
@@ -42,7 +43,7 @@ public class ScheduleValidatorService {
                 requestDto.getStartTime(),
                 requestDto.getEndTime()
         )) {
-            throw new IllegalStateException("The slot falls during off/non-working hours!");
+            throw new ConflictException("The slot falls during off/non-working hours!");
         }
 
         if (scheduleSlotRepository.existsBookedInstructorAndCarConflictExcluding(
@@ -53,7 +54,7 @@ public class ScheduleValidatorService {
                 requestDto.getEndTime(),
                 excludedSlotId // exclude the slot itself, otherwise it will always cause a conflict
         )) {
-            throw new IllegalStateException("This instructor or car is already busy at this time!");
+            throw new ConflictException("This instructor or car is already busy at this time!");
         }
     }
 
