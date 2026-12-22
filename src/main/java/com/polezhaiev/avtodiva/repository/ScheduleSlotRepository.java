@@ -60,6 +60,40 @@ public interface ScheduleSlotRepository extends JpaRepository<ScheduleSlot, Long
             @Param("endTime") LocalTime endTime
     );
 
+    @Query("""
+    SELECT COUNT(s) > 0 FROM ScheduleSlot s
+    WHERE s.student.id = :studentId
+      AND s.date = :date
+      AND s.booked = true
+      AND s.startTime < :endTime
+      AND s.endTime > :startTime
+      AND (:excludeId IS NULL OR s.id <> :excludeId)
+    """)
+    boolean existsBookedStudentConflict(
+            @Param("studentId") Long studentId,
+            @Param("date") LocalDate date,
+            @Param("startTime") LocalTime startTime,
+            @Param("endTime") LocalTime endTime,
+            @Param("excludeId") Long excludeId
+    );
+
+    @EntityGraph(attributePaths = {"instructor", "car", "student"})
+    @Query("""
+    SELECT s FROM ScheduleSlot s
+    WHERE s.instructor.id = :instructorId
+      AND s.date = :date
+      AND s.booked = true
+      AND s.startTime < :endTime
+      AND s.endTime > :startTime
+    ORDER BY s.startTime
+    """)
+    List<ScheduleSlot> findBookedInstructorSlots(
+            @Param("instructorId") Long instructorId,
+            @Param("date") LocalDate date,
+            @Param("startTime") LocalTime startTime,
+            @Param("endTime") LocalTime endTime
+    );
+
     @EntityGraph(attributePaths = {"instructor", "car"})
     @Query("""
        SELECT s FROM ScheduleSlot s

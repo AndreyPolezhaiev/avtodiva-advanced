@@ -214,6 +214,113 @@ class ScheduleSlotIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.message").value("This instructor or car is already busy at this time!"));
     }
 
+    // ---- booking an existing slot: key fields stay the same, only the student changes ----
+
+    private void assertStudentInDb(long slotId, Long expectedStudentId) {
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT student_id FROM schedule_slots WHERE id = ?", Long.class, slotId))
+                .isEqualTo(expectedStudentId);
+    }
+
+    @Test
+    void book_freeSlot_returns200() throws Exception {
+        long id = insertFreeSlot(instructorA, carX, DATE, "10:00", "11:00");
+
+        updateSlot(id, slot(instructorA, carX, student1, "10:00", "11:00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.booked").value(true))
+                .andExpect(jsonPath("$.studentDto.id").value(student1));
+    }
+
+    @Test
+    void book_freeSlotDuringInstructorWeekend_returns409() throws Exception {
+        long id = insertFreeSlot(instructorA, carX, DATE, "10:00", "11:00");
+        mockMvc.perform(post("/api/weekends")
+                        .header("Authorization", bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(List.of(Map.of(
+                                "date", DATE.toString(),
+                                "startTime", "09:00",
+                                "endTime", "13:00",
+                                "instructorId", instructorA)))))
+                .andExpect(status().isCreated());
+
+        updateSlot(id, slot(instructorA, carX, student1, "10:00", "11:00"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("The slot falls during off/non-working hours!"));
+
+        assertStudentInDb(id, null);
+    }
+
+    @Test
+    void book_freeSlotWhenCarIsBusyWithAnotherInstructor_returns409() throws Exception {
+        createSlotId(slot(instructorA, carX, student1, "10:00", "11:00"));
+        long id = insertFreeSlot(instructorB, carX, DATE, "10:00", "11:00");
+
+        updateSlot(id, slot(instructorB, carX, student2, "10:00", "11:00"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("This instructor or car is already busy at this time!"));
+
+        assertStudentInDb(id, null);
+    }
+
+    @Test
+    void book_freeSlotWhenInstructorIsBusyWithAnotherCar_returns409() throws Exception {
+        createSlotId(slot(instructorA, carX, student1, "10:00", "11:00"));
+        long id = insertFreeSlot(instructorA, carY, DATE, "10:00", "11:00");
+
+        updateSlot(id, slot(instructorA, carY, student2, "10:00", "11:00"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("This instructor or car is already busy at this time!"));
+
+        assertStudentInDb(id, null);
+    }
+
+    private static final String STUDENT_BUSY = "This student already has a lesson at this time!";
+
+    @Test
+    void book_freeSlotWhenStudentHasLessonWithAnotherInstructorAndCar_returns409() throws Exception {
+        createSlotId(slot(instructorA, carX, student1, "07:00", "10:00"));
+        long id = insertFreeSlot(instructorB, carY, DATE, "07:00", "10:00");
+
+        updateSlot(id, slot(instructorB, carY, student1, "07:00", "10:00"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(STUDENT_BUSY));
+
+        assertStudentInDb(id, null);
+    }
+
+    @Test
+    void create_whenStudentHasLessonWithAnotherInstructorAndCar_returns409() throws Exception {
+        createSlotId(slot(instructorA, carX, student1, "07:00", "10:00"));
+
+        createSlot(slot(instructorB, carY, student1, "09:00", "12:00"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(STUDENT_BUSY));
+
+        assertThat(activeSlotCount()).isEqualTo(1);
+    }
+
+    @Test
+    void create_studentLessonsBackToBack_isNotAConflict() throws Exception {
+        createSlotId(slot(instructorA, carX, student1, "07:00", "10:00"));
+
+        createSlot(slot(instructorB, carY, student1, "10:00", "12:00"))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void update_replacingStudentWithOneBusyAtThisTime_returns409() throws Exception {
+        createSlotId(slot(instructorA, carX, student1, "10:00", "11:00"));
+        long id = createSlotId(slot(instructorB, carY, student2, "10:00", "11:00"));
+
+        updateSlot(id, slot(instructorB, carY, student1, "10:00", "11:00"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(STUDENT_BUSY));
+
+        assertStudentInDb(id, student2);
+    }
+
     @Test
     void getById_unknownSlot_returns404() throws Exception {
         mockMvc.perform(get("/api/schedule/{id}", 999_999).header("Authorization", bearer(token)))
