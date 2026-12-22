@@ -133,7 +133,8 @@ public class ScheduleSlotService {
                 () -> new EntityNotFoundException("Can't find slot by id: " + id)
         );
 
-        if (scheduleValidatorService.areKeyFieldsChanged(existing, requestDto)) {
+        if (scheduleValidatorService.areKeyFieldsChanged(existing, requestDto)
+                || scheduleValidatorService.isStudentChanged(existing, requestDto)) {
             scheduleValidatorService.checkScheduleConflictsExcluding(requestDto, existing.getId());
         }
 

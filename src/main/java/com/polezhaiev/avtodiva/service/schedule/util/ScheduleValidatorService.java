@@ -9,6 +9,9 @@ import com.polezhaiev.avtodiva.repository.WeekendRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
+
 @Service
 @RequiredArgsConstructor
 public class ScheduleValidatorService {
@@ -34,6 +37,14 @@ public class ScheduleValidatorService {
         )) {
             throw new ConflictException("That car or instructor is already busy at this time!");
         }
+
+        checkStudentConflict(
+                requestDto.getStudentId(),
+                requestDto.getDate(),
+                requestDto.getStartTime(),
+                requestDto.getEndTime(),
+                null
+        );
     }
 
     public void checkScheduleConflictsExcluding(UpdateScheduleSlotRequestDto requestDto, Long excludedSlotId) {
@@ -56,6 +67,26 @@ public class ScheduleValidatorService {
         )) {
             throw new ConflictException("This instructor or car is already busy at this time!");
         }
+
+        checkStudentConflict(
+                requestDto.getStudentId(),
+                requestDto.getDate(),
+                requestDto.getStartTime(),
+                requestDto.getEndTime(),
+                excludedSlotId
+        );
+    }
+
+    private void checkStudentConflict(Long studentId, LocalDate date, LocalTime startTime, LocalTime endTime,
+                                      Long excludedSlotId) {
+        // a free slot has no student
+        if (studentId == null) {
+            return;
+        }
+
+        if (scheduleSlotRepository.existsBookedStudentConflict(studentId, date, startTime, endTime, excludedSlotId)) {
+            throw new ConflictException("This student already has a lesson at this time!");
+        }
     }
 
     /**
@@ -71,5 +102,17 @@ public class ScheduleValidatorService {
                 !existing.getDate().equals(requestDto.getDate()) ||
                 !existing.getStartTime().equals(requestDto.getStartTime()) ||
                 !existing.getEndTime().equals(requestDto.getEndTime());
+    }
+
+    /**
+     * Checks if the request books the slot for a student other than the current one (or if there was no student before).
+     * Removing the student is not a change that needs a conflict check.
+     */
+    public boolean isStudentChanged(ScheduleSlot existing, UpdateScheduleSlotRequestDto requestDto) {
+        if (requestDto.getStudentId() == null) {
+            return false;
+        }
+        return existing.getStudent() == null
+                || !existing.getStudent().getId().equals(requestDto.getStudentId());
     }
 }

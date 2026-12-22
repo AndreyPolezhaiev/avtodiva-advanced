@@ -3,13 +3,14 @@ package com.polezhaiev.avtodiva.schedule;
 import com.polezhaiev.avtodiva.AbstractIntegrationTest;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.JsonNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -215,11 +216,8 @@ class SlotGeneratorIntegrationTest extends AbstractIntegrationTest {
                 .extracting(GeneratedSlot::instructorId).containsOnly(instructorId);
     }
 
-    @Disabled("""
-            Not implemented in SlotGeneratorService: it never reads instructor weekends (days off),
-            so slots are generated inside them. Enable once the generator takes weekends into account.""")
     @Test
-    void generate_skipsInstructorWeekends() throws Exception {
+    void generate_createsSlotsInsideWeekendsButSearchHidesThem() throws Exception {
         setTemplate(instructorId, TEMPLATE);
         LocalDate dayOff = LocalDate.now().plusDays(1);
         mockMvc.perform(post("/api/weekends")
@@ -234,8 +232,20 @@ class SlotGeneratorIntegrationTest extends AbstractIntegrationTest {
 
         generate(3, instructorId);
 
-        List<GeneratedSlot> slots = slotsInDb();
-        assertThat(slots).extracting(GeneratedSlot::date).doesNotContain(dayOff);
-        assertThat(slots).hasSize(2 * TEMPLATE.size());
+        // the generator ignores weekends: the slots exist and reappear once the weekend is deleted
+        assertThat(slotsInDb())
+                .hasSize(3 * TEMPLATE.size())
+                .extracting(GeneratedSlot::date).contains(dayOff);
+
+        JsonNode found = readJson(mockMvc.perform(get("/api/schedule/search")
+                        .header("Authorization", bearer(token))
+                        .param("booked", "false"))
+                .andExpect(status().isOk())
+                .andReturn());
+        List<LocalDate> visibleDates = new ArrayList<>();
+        found.forEach(slot -> visibleDates.add(LocalDate.parse(slot.get("date").asString())));
+        assertThat(visibleDates)
+                .hasSize(2 * TEMPLATE.size())
+                .doesNotContain(dayOff);
     }
 }

@@ -5,6 +5,7 @@ import com.polezhaiev.avtodiva.model.auth.RoleName;
 import com.polezhaiev.avtodiva.model.auth.User;
 import com.polezhaiev.avtodiva.repository.auth.RoleRepository;
 import com.polezhaiev.avtodiva.repository.auth.UserRepository;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +44,9 @@ public abstract class AbstractIntegrationTest {
     static {
         POSTGRES.start();
     }
+
+    /** Ids of slots inserted directly into the DB, far from the ones produced by the sequence. */
+    private long nextFreeSlotId = 1_000_000L;
 
     protected static final String PASSWORD = "Passw0rd!";
 
@@ -126,6 +130,16 @@ public abstract class AbstractIntegrationTest {
 
     protected long createStudent(String token, String name, String phone) throws Exception {
         return postForId(token, "/api/students", Map.of("name", name, "phoneNumber", phone));
+    }
+
+    /** The API only creates booked slots, free ones come from the generator, so tests insert them directly. */
+    protected long insertFreeSlot(long instructorId, long carId, LocalDate date, String start, String end) {
+        long id = nextFreeSlotId++;
+        jdbcTemplate.update("""
+                INSERT INTO schedule_slots (id, date, start_time, end_time, instructor_id, car_id, booked, is_deleted)
+                VALUES (?, ?, ?::time, ?::time, ?, ?, false, false)
+                """, id, date, start, end, instructorId, carId);
+        return id;
     }
 
     private long postForId(String token, String url, Object body) throws Exception {
