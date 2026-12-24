@@ -23,7 +23,7 @@ public class Student {
     private String name;
 
     @Size(min = 10)
-    @Column(name = "phone_number", unique = true, nullable = false)
+    @Column(name = "phone_number", nullable = false)
     private String phoneNumber;
 
     @ToString.Exclude

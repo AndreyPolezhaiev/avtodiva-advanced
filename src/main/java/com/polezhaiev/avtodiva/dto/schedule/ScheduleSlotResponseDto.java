@@ -6,6 +6,7 @@ import com.polezhaiev.avtodiva.dto.student.StudentResponseDto;
 import lombok.Data;
 import lombok.experimental.Accessors;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
@@ -22,4 +23,5 @@ public class ScheduleSlotResponseDto {
     private String description;
     private String link;
     private Boolean booked;
+    private BigDecimal lessonPrice;
 }

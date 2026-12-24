@@ -51,6 +51,7 @@ public class ScheduleSlotService {
         newSlot.setCar(car);
         newSlot.setStudent(student);
         newSlot.setBooked(true);
+        newSlot.setLessonPrice(car.getLessonPrice());
 
         // the new lesson replaces free slots of the same instructor and car at this time
         scheduleSlotRepository.softDeleteOverlappingFreeSlots(
@@ -112,6 +113,7 @@ public class ScheduleSlotService {
         scheduleSlotFromRepo.setDescription(null);
         scheduleSlotFromRepo.setLink(null);
         scheduleSlotFromRepo.setBooked(false);
+        scheduleSlotFromRepo.setLessonPrice(null);
 
         scheduleSlotRepository.save(scheduleSlotFromRepo);
     }
@@ -152,6 +154,13 @@ public class ScheduleSlotService {
         Car car = carRepository.findById(requestDto.getCarId()).orElseThrow(
                 () -> new EntityNotFoundException("Can't find car by id: " + requestDto.getCarId())
         );
+
+        // the price is fixed at booking time: later changes of the car's price don't affect booked lessons
+        if (student == null) {
+            existing.setLessonPrice(null);
+        } else if (!Boolean.TRUE.equals(existing.getBooked()) || !existing.getCar().getId().equals(car.getId())) {
+            existing.setLessonPrice(car.getLessonPrice());
+        }
 
         existing.setDescription(requestDto.getDescription());
         existing.setLink(requestDto.getLink());
