@@ -8,6 +8,7 @@ import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
@@ -50,6 +51,10 @@ public class ScheduleSlot {
     private String description;
     private String link;
     private Boolean booked;
+
+    /** Car's lesson price fixed when the slot was booked; null for a free slot. */
+    @Column(name = "lesson_price", precision = 10, scale = 2)
+    private BigDecimal lessonPrice;
 
     @Column(name = "is_deleted", nullable = false)
     private boolean isDeleted = false;

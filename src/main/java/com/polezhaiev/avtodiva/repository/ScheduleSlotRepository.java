@@ -110,7 +110,8 @@ public interface ScheduleSlotRepository extends JpaRepository<ScheduleSlot, Long
     SET s.student = null,
         s.description = null,
         s.link = null,
-        s.booked = false
+        s.booked = false,
+        s.lessonPrice = null
     WHERE s.student.id = :studentId
     """)
     void releaseAllSlotsByStudentId(@Param("studentId") Long studentId);

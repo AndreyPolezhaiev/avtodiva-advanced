@@ -1,0 +1,178 @@
+databaseChangeLog:
+  - logicalFilePath: db/changelog/changeset/005__add_schools_and_lesson_price_to_slots.yaml
+  - changeSet:
+      id: 20261224-10-create-schools-table
+      author: polezhaiev
+      changes:
+        - createTable:
+            tableName: schools
+            columns:
+              - column: { name: id, type: bigserial, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: name, type: varchar(255), constraints: { nullable: false } }
+              - column: { name: slug, type: varchar(255), constraints: { nullable: false } }
+              - column: { name: status, type: varchar(255), defaultValue: 'ACTIVE', constraints: { nullable: false } }
+              - column: { name: created_at, type: timestamp, defaultValueComputed: now(), constraints: { nullable: false } }
+              - column: { name: is_deleted, type: boolean, defaultValueBoolean: false, constraints: { nullable: false } }
+        # unique among active schools only; plain SQL because Liquibase ignores "where" of createIndex
+        - sql:
+            sql: CREATE UNIQUE INDEX uk_schools_slug_active ON schools (slug) WHERE is_deleted = false
+        - insert:
+            tableName: schools
+            columns:
+              - column: { name: id, valueNumeric: 1 }
+              - column: { name: name, value: 'Avtodiva' }
+              - column: { name: slug, value: 'avtodiva' }
+        # the id above is explicit, so the sequence has to be moved past it: next schools get 2, 3...
+        - sql:
+            sql: SELECT setval(pg_get_serial_sequence('schools', 'id'), (SELECT MAX(id) FROM schools))
+      rollback:
+        - dropTable:
+            tableName: schools
+
+  # TEMPORARY: DEFAULT 1 (the Avtodiva school) keeps the current code working while entities don't know about
+  # school_id. It must be dropped at the next multi-tenancy stage, once the application sets school_id itself.
+  - changeSet:
+      id: 20261224-11-add-school-id-to-business-tables
+      author: polezhaiev
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE users ADD COLUMN school_id bigint;
+              ALTER TABLE instructors ADD COLUMN school_id bigint;
+              ALTER TABLE cars ADD COLUMN school_id bigint;
+              ALTER TABLE students ADD COLUMN school_id bigint;
+              ALTER TABLE schedule_template ADD COLUMN school_id bigint;
+              ALTER TABLE schedule_slots ADD COLUMN school_id bigint;
+              ALTER TABLE weekends ADD COLUMN school_id bigint;
+
+              UPDATE users SET school_id = 1;
+              UPDATE instructors SET school_id = 1;
+              UPDATE cars SET school_id = 1;
+              UPDATE students SET school_id = 1;
+              UPDATE schedule_template SET school_id = 1;
+              UPDATE schedule_slots SET school_id = 1;
+              UPDATE weekends SET school_id = 1;
+
+              ALTER TABLE users ALTER COLUMN school_id SET NOT NULL, ALTER COLUMN school_id SET DEFAULT 1;
+              ALTER TABLE instructors ALTER COLUMN school_id SET NOT NULL, ALTER COLUMN school_id SET DEFAULT 1;
+              ALTER TABLE cars ALTER COLUMN school_id SET NOT NULL, ALTER COLUMN school_id SET DEFAULT 1;
+              ALTER TABLE students ALTER COLUMN school_id SET NOT NULL, ALTER COLUMN school_id SET DEFAULT 1;
+              ALTER TABLE schedule_template ALTER COLUMN school_id SET NOT NULL, ALTER COLUMN school_id SET DEFAULT 1;
+              ALTER TABLE schedule_slots ALTER COLUMN school_id SET NOT NULL, ALTER COLUMN school_id SET DEFAULT 1;
+              ALTER TABLE weekends ALTER COLUMN school_id SET NOT NULL, ALTER COLUMN school_id SET DEFAULT 1;
+
+              ALTER TABLE users ADD CONSTRAINT fk_users_school FOREIGN KEY (school_id) REFERENCES schools (id);
+              ALTER TABLE instructors ADD CONSTRAINT fk_instructors_school FOREIGN KEY (school_id) REFERENCES schools (id);
+              ALTER TABLE cars ADD CONSTRAINT fk_cars_school FOREIGN KEY (school_id) REFERENCES schools (id);
+              ALTER TABLE students ADD CONSTRAINT fk_students_school FOREIGN KEY (school_id) REFERENCES schools (id);
+              ALTER TABLE schedule_template ADD CONSTRAINT fk_schedule_template_school FOREIGN KEY (school_id) REFERENCES schools (id);
+              ALTER TABLE schedule_slots ADD CONSTRAINT fk_schedule_slots_school FOREIGN KEY (school_id) REFERENCES schools (id);
+              ALTER TABLE weekends ADD CONSTRAINT fk_weekends_school FOREIGN KEY (school_id) REFERENCES schools (id);
+
+              CREATE INDEX idx_users_school_id ON users (school_id);
+              CREATE INDEX idx_instructors_school_id ON instructors (school_id);
+              CREATE INDEX idx_cars_school_id ON cars (school_id);
+              CREATE INDEX idx_students_school_id ON students (school_id);
+              CREATE INDEX idx_schedule_template_school_id ON schedule_template (school_id);
+              CREATE INDEX idx_schedule_slots_school_id ON schedule_slots (school_id);
+              CREATE INDEX idx_weekends_school_id ON weekends (school_id);
+      # dropping a column also drops its FK, default and index
+      rollback:
+        - sql:
+            sql: |
+              ALTER TABLE weekends DROP COLUMN school_id;
+              ALTER TABLE schedule_slots DROP COLUMN school_id;
+              ALTER TABLE schedule_template DROP COLUMN school_id;
+              ALTER TABLE students DROP COLUMN school_id;
+              ALTER TABLE cars DROP COLUMN school_id;
+              ALTER TABLE instructors DROP COLUMN school_id;
+              ALTER TABLE users DROP COLUMN school_id;
+
+  # Unique only among active rows: a soft-deleted row must not keep its phone/email occupied (the application doesn't
+  # see it, so the insert would fail in the DB with 500). Plain SQL because Liquibase ignores "where" of createIndex.
+  # *_key are the names PostgreSQL generated for the inline unique constraints from 001 and 002.
+  # Rollback fails if by then a value is shared by several rows (deleted ones or other schools): resolve these first.
+  - changeSet:
+      id: 20261224-12-make-student-phone-unique-per-school
+      author: polezhaiev
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE students DROP CONSTRAINT students_phone_number_key;
+              CREATE UNIQUE INDEX uk_students_school_id_phone_number_active ON students (school_id, phone_number) WHERE is_deleted = false;
+      rollback:
+        - sql:
+            sql: |
+              DROP INDEX uk_students_school_id_phone_number_active;
+              ALTER TABLE students ADD CONSTRAINT students_phone_number_key UNIQUE (phone_number);
+
+  - changeSet:
+      id: 20261224-13-make-user-email-unique-among-active
+      author: polezhaiev
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE users DROP CONSTRAINT users_email_key;
+              CREATE UNIQUE INDEX uk_users_email_active ON users (email) WHERE is_deleted = false;
+      rollback:
+        - sql:
+            sql: |
+              DROP INDEX uk_users_email_active;
+              ALTER TABLE users ADD CONSTRAINT users_email_key UNIQUE (email);
+
+  # Plain SQL on purpose: Liquibase ignores "where" of createIndex, so the indexes created in 003 are not really partial.
+  # The rollback restores them exactly as they were, i.e. without the condition.
+  - changeSet:
+      id: 20261224-14-add-school-id-to-slot-partial-indexes
+      author: polezhaiev
+      changes:
+        - sql:
+            sql: |
+              DROP INDEX idx_instructor_date_active;
+              DROP INDEX idx_student_id_active;
+              DROP INDEX idx_car_date_active;
+              DROP INDEX idx_date_time_from_to_active;
+              DROP INDEX idx_booked_instructor_active;
+
+              CREATE INDEX idx_instructor_date_active ON schedule_slots (school_id, instructor_id, date) WHERE is_deleted = false;
+              CREATE INDEX idx_student_id_active ON schedule_slots (school_id, student_id) WHERE is_deleted = false;
+              CREATE INDEX idx_car_date_active ON schedule_slots (school_id, car_id, date) WHERE is_deleted = false;
+              CREATE INDEX idx_date_time_from_to_active ON schedule_slots (school_id, date, start_time, end_time) WHERE is_deleted = false;
+              CREATE INDEX idx_booked_instructor_active ON schedule_slots (school_id, booked, instructor_id) WHERE is_deleted = false;
+      rollback:
+        - sql:
+            sql: |
+              DROP INDEX idx_instructor_date_active;
+              DROP INDEX idx_student_id_active;
+              DROP INDEX idx_car_date_active;
+              DROP INDEX idx_date_time_from_to_active;
+              DROP INDEX idx_booked_instructor_active;
+
+              CREATE INDEX idx_instructor_date_active ON schedule_slots (instructor_id, date);
+              CREATE INDEX idx_student_id_active ON schedule_slots (student_id);
+              CREATE INDEX idx_car_date_active ON schedule_slots (car_id, date);
+              CREATE INDEX idx_date_time_from_to_active ON schedule_slots (date, start_time, end_time);
+              CREATE INDEX idx_booked_instructor_active ON schedule_slots (booked, instructor_id);
+
+  # price of the lesson fixed at booking time; null for free slots
+  - changeSet:
+      id: 20261224-15-add-lesson-price-to-schedule-slots
+      author: polezhaiev
+      changes:
+        - addColumn:
+            tableName: schedule_slots
+            columns:
+              - column: { name: lesson_price, type: "numeric(10,2)" }
+        - sql:
+            sql: |
+              UPDATE schedule_slots s SET lesson_price = c.lesson_price
+              FROM cars c
+              WHERE c.id = s.car_id AND s.booked = true;
+
+              ALTER TABLE schedule_slots ADD CONSTRAINT chk_schedule_slots_lesson_price_non_negative CHECK (lesson_price >= 0);
+      rollback:
+        - sql:
+            sql: ALTER TABLE schedule_slots DROP CONSTRAINT chk_schedule_slots_lesson_price_non_negative
+        - dropColumn:
+            tableName: schedule_slots
+            columnName: lesson_price

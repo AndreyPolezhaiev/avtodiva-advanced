@@ -1,5 +1,6 @@
 package com.polezhaiev.avtodiva.security;
 
+import com.polezhaiev.avtodiva.model.auth.CustomUserDetails;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
@@ -7,13 +8,13 @@ import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import javax.crypto.SecretKey;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -30,14 +31,15 @@ public class JwtUtil {
     }
 
     public String generateToken(Authentication authentication) {
-        UserDetails userDetails = (UserDetails) authentication.getPrincipal();
+        CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
 
+        // for the frontend only (menu rendering): the backend always takes authorities from the DB
         List<String> roles = userDetails.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
                 .collect(Collectors.toList());
 
         return Jwts.builder()
-                .subject(userDetails.getUsername())
+                .subject(String.valueOf(userDetails.getUser().getId()))
                 .claim("roles", roles)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + expiration))
@@ -57,8 +59,16 @@ public class JwtUtil {
         }
     }
 
-    public String getUsername(String token) {
-        return getClaimsFromToken(token, Claims::getSubject);
+    /**
+     * Id of the user the token was issued to. Empty if the subject is not an id, e.g. in tokens of the old format,
+     * where it was an email.
+     */
+    public Optional<Long> getUserId(String token) {
+        try {
+            return Optional.of(Long.valueOf(getClaimsFromToken(token, Claims::getSubject)));
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
     }
 
     private <T> T getClaimsFromToken(String token, Function<Claims, T> claimsResolver) {
