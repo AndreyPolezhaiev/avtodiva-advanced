@@ -1,12 +1,15 @@
 package com.polezhaiev.avtodiva.model;
 
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Data;
+import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.annotations.TenantId;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -55,6 +58,12 @@ public class ScheduleSlot {
     /** Car's lesson price fixed when the slot was booked; null for a free slot. */
     @Column(name = "lesson_price", precision = 10, scale = 2)
     private BigDecimal lessonPrice;
+
+    /** Set by Hibernate from the current tenant, see TenantIdentifierResolver. */
+    @TenantId
+    @Setter(AccessLevel.NONE)
+    @Column(name = "school_id", nullable = false, updatable = false)
+    private Long schoolId;
 
     @Column(name = "is_deleted", nullable = false)
     private boolean isDeleted = false;

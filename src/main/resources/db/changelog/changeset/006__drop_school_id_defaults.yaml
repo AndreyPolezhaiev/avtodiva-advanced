@@ -1,0 +1,27 @@
+databaseChangeLog:
+  - logicalFilePath: db/changelog/changeset/006__drop_school_id_defaults.yaml
+  # The application now sets school_id itself. An insert that forgets it must fail instead of silently getting into
+  # the Avtodiva school.
+  - changeSet:
+      id: 20261228-16-drop-school-id-defaults
+      author: polezhaiev
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE users ALTER COLUMN school_id DROP DEFAULT;
+              ALTER TABLE instructors ALTER COLUMN school_id DROP DEFAULT;
+              ALTER TABLE cars ALTER COLUMN school_id DROP DEFAULT;
+              ALTER TABLE students ALTER COLUMN school_id DROP DEFAULT;
+              ALTER TABLE schedule_template ALTER COLUMN school_id DROP DEFAULT;
+              ALTER TABLE schedule_slots ALTER COLUMN school_id DROP DEFAULT;
+              ALTER TABLE weekends ALTER COLUMN school_id DROP DEFAULT;
+      rollback:
+        - sql:
+            sql: |
+              ALTER TABLE users ALTER COLUMN school_id SET DEFAULT 1;
+              ALTER TABLE instructors ALTER COLUMN school_id SET DEFAULT 1;
+              ALTER TABLE cars ALTER COLUMN school_id SET DEFAULT 1;
+              ALTER TABLE students ALTER COLUMN school_id SET DEFAULT 1;
+              ALTER TABLE schedule_template ALTER COLUMN school_id SET DEFAULT 1;
+              ALTER TABLE schedule_slots ALTER COLUMN school_id SET DEFAULT 1;
+              ALTER TABLE weekends ALTER COLUMN school_id SET DEFAULT 1;

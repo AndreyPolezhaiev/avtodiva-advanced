@@ -2,12 +2,14 @@ package com.polezhaiev.avtodiva.model;
 
 import com.polezhaiev.avtodiva.model.template.time.ScheduleTemplate;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.annotations.TenantId;
 
 import java.util.List;
 
@@ -56,6 +58,12 @@ public class Instructor {
     )
     @JoinColumn(name = "schedule_template_id")
     private ScheduleTemplate scheduleTemplate;
+
+    /** Set by Hibernate from the current tenant, see TenantIdentifierResolver. */
+    @TenantId
+    @Setter(AccessLevel.NONE)
+    @Column(name = "school_id", nullable = false, updatable = false)
+    private Long schoolId;
 
     @Column(name = "is_deleted", nullable = false)
     private boolean isDeleted = false;
