@@ -81,6 +81,12 @@ public class InstructorService {
                 () -> new EntityNotFoundException("Can't find instructor by id: " + id)
         );
 
+        // an unchanged name is not checked: duplicates created before this check must stay editable
+        if (!instructorFromRepo.getName().equalsIgnoreCase(requestDto.getName())
+                && instructorRepository.existsByNameIgnoreCaseAndIdNot(requestDto.getName(), id)) {
+            throw new ConflictException("Instructor with name '" + requestDto.getName() + "' already exists!");
+        }
+
         instructorFromRepo.setName(requestDto.getName());
 
         Instructor updatedInstructor = instructorRepository.save(instructorFromRepo);

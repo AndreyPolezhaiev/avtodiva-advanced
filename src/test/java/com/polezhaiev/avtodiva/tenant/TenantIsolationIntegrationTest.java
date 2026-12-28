@@ -100,8 +100,8 @@ class TenantIsolationIntegrationTest extends AbstractTenantIntegrationTest {
     static Stream<org.junit.jupiter.params.provider.Arguments> accessById() {
         return Stream.of("cars", "instructors", "students", "schedule", "weekends", "template")
                 .flatMap(resource -> Stream.of(GET, PUT, DELETE)
-                        // templates have no GET by id
-                        .filter(method -> !(resource.equals("template") && method.equals(GET)))
+                        // a template can only be updated by id
+                        .filter(method -> !resource.equals("template") || method.equals(PUT))
                         .map(method -> arguments(method, resource)));
     }
 
@@ -228,6 +228,27 @@ class TenantIsolationIntegrationTest extends AbstractTenantIntegrationTest {
 
         call(a.token(), POST, url, body).andExpect(status().isConflict());
         call(b.token(), POST, url, body).andExpect(status().isConflict());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"cars", "instructors"})
+    void renaming_toNameUsedInAnotherSchool_returns200(String resource) throws Exception {
+        String nameInB = resource.equals("cars") ? "Car B" : "Instructor B";
+        var before = snapshot(b);
+
+        call(a.token(), PUT, "/api/" + resource + "/" + idOf(a, resource),
+                Map.of("name", nameInB, "lessonPrice", 100))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(nameInB));
+
+        assertThat(snapshot(b)).isEqualTo(before);
+    }
+
+    @Test
+    void updatingStudent_toPhoneUsedInAnotherSchool_returns200() throws Exception {
+        call(a.token(), PUT, "/api/students/" + a.student(),
+                Map.of("name", "Student A", "phoneNumber", "380500000002"))
+                .andExpect(status().isOk());
     }
 
     // ---- schedule conflicts ----

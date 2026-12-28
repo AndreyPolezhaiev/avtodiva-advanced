@@ -71,6 +71,33 @@ class StudentIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isConflict());
     }
 
+    private ResultActions update(long id, String name, String phone) throws Exception {
+        return mockMvc.perform(put("/api/students/{id}", id)
+                .header("Authorization", bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("name", name, "phoneNumber", phone))));
+    }
+
+    @Test
+    void update_nameWithSamePhoneNumber_returns200() throws Exception {
+        long id = createStudent(token, "Olena Kovalenko", "380501234567");
+
+        // also when the same number is formatted differently
+        update(id, "Olena Petrenko", "+38 (050) 123-45-67")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Olena Petrenko"))
+                .andExpect(jsonPath("$.phoneNumber").value("380501234567"));
+    }
+
+    @Test
+    void update_toFreePhoneNumber_returns200() throws Exception {
+        long id = createStudent(token, "Olena Kovalenko", "380501234567");
+
+        update(id, "Olena Kovalenko", "380671112233")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phoneNumber").value("380671112233"));
+    }
+
     @Test
     void create_withBlankName_returns400() throws Exception {
         postStudent("", "380501234567")

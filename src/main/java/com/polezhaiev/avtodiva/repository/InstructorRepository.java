@@ -13,6 +13,7 @@ import java.util.Optional;
 @Repository
 public interface InstructorRepository extends JpaRepository<Instructor, Long> {
     boolean existsByNameIgnoreCase(String name);
+    boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
 
     @Query("SELECT i FROM Instructor i WHERE i.id IN :ids")
     @EntityGraph(attributePaths = {"scheduleTemplate", "scheduleTemplate.intervals"})
