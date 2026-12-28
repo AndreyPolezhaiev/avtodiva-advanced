@@ -47,12 +47,4 @@ public class ScheduleTemplateService {
 
         return scheduleTemplateMapper.toResponseDto(saved);
     }
-
-    public void deleteById(Long id) {
-        ScheduleTemplate scheduleTemplate = scheduleTemplateRepository.findById(id).orElseThrow(
-                () -> new EntityNotFoundException("Can't find ScheduleTemplate by id: " + id)
-        );
-
-        scheduleTemplateRepository.delete(scheduleTemplate);
-    }
 }

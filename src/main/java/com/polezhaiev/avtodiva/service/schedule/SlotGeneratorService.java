@@ -47,6 +47,13 @@ public class SlotGeneratorService {
             throw new BadRequestException("Can't generate slots: no cars or instructors found for the request");
         }
 
+        instructors = instructors.stream()
+                .filter(instructor -> instructor.getScheduleTemplate() != null)
+                .toList();
+        if (instructors.isEmpty()) {
+            throw new BadRequestException("Can't generate slots: the instructors have no schedule template");
+        }
+
         List<ScheduleSlot> newSlots = new ArrayList<>();
 
         List<Long> instructorIds = instructors.stream().map(Instructor::getId).toList();

@@ -216,6 +216,35 @@ class SlotGeneratorIntegrationTest extends AbstractIntegrationTest {
                 .extracting(GeneratedSlot::instructorId).containsOnly(instructorId);
     }
 
+    private void removeTemplate(long instructorId) {
+        jdbcTemplate.update("UPDATE instructors SET schedule_template_id = NULL WHERE id = ?", instructorId);
+    }
+
+    @Test
+    void generate_skipsInstructorWithoutTemplate() throws Exception {
+        long withoutTemplate = createInstructor(token, "Instructor Without Template");
+        removeTemplate(withoutTemplate);
+        setTemplate(instructorId, TEMPLATE);
+
+        generate(1, instructorId, withoutTemplate);
+
+        assertThat(slotsInDb())
+                .hasSize(TEMPLATE.size())
+                .extracting(GeneratedSlot::instructorId).containsOnly(instructorId);
+    }
+
+    @Test
+    void generate_whenNoInstructorHasTemplate_returns400() throws Exception {
+        removeTemplate(instructorId);
+
+        generateRaw(Map.of("days", 1))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message")
+                        .value("Can't generate slots: the instructors have no schedule template"));
+
+        assertThat(slotsInDb()).isEmpty();
+    }
+
     @Test
     void generate_createsSlotsInsideWeekendsButSearchHidesThem() throws Exception {
         setTemplate(instructorId, TEMPLATE);

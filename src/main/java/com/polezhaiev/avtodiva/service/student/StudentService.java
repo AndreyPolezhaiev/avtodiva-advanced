@@ -95,16 +95,10 @@ public class StudentService {
         String cleanPhone = requestDto.getPhoneNumber().replaceAll("\\D", "");
         requestDto.setPhoneNumber(cleanPhone);
 
-        boolean isNameChanged = !studentFromRepo.getName().equalsIgnoreCase(requestDto.getName());
-        boolean isPhoneChanged = (studentFromRepo.getPhoneNumber() == null && requestDto.getPhoneNumber() != null) ||
-                (studentFromRepo.getPhoneNumber() != null && !studentFromRepo.getPhoneNumber().equals(requestDto.getPhoneNumber()));
-
-        if (isNameChanged || isPhoneChanged) {
-            if (studentRepository.existsByPhoneNumber(requestDto.getPhoneNumber())) {
-                throw new ConflictException(
-                        "Student with phone number: " + requestDto.getPhoneNumber() + " already exists!"
-                );
-            }
+        if (studentRepository.existsByPhoneNumberAndIdNot(requestDto.getPhoneNumber(), id)) {
+            throw new ConflictException(
+                    "Student with phone number: " + requestDto.getPhoneNumber() + " already exists!"
+            );
         }
 
         studentFromRepo.setName(requestDto.getName());

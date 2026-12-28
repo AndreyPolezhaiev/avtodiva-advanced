@@ -45,11 +45,4 @@ public class ScheduleTemplateController {
 
         return ResponseEntity.status(HttpStatus.OK).body(response);
     }
-
-    @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteTemplateById(@PathVariable Long id) {
-        scheduleTemplateService.deleteById(id);
-    }
 }

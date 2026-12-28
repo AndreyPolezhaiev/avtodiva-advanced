@@ -67,6 +67,12 @@ public class CarService {
                 () -> new EntityNotFoundException("Can't find car by id: " + id)
         );
 
+        // an unchanged name is not checked: duplicates created before this check must stay editable
+        if (!carFromRepo.getName().equalsIgnoreCase(requestDto.getName())
+                && carRepository.existsByNameIgnoreCaseAndIdNot(requestDto.getName(), id)) {
+            throw new ConflictException("Car with name '" + requestDto.getName() + "' already exists!");
+        }
+
         carFromRepo.setName(requestDto.getName());
         carFromRepo.setLessonPrice(requestDto.getLessonPrice());
 
