@@ -1,5 +1,6 @@
 package com.polezhaiev.avtodiva.security;
 
+import com.polezhaiev.avtodiva.model.auth.CustomUserDetails;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -10,7 +11,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -37,7 +37,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         if (userId.isPresent()) {
             try {
-                UserDetails userDetails = userDetailsService.loadUserById(userId.get());
+                CustomUserDetails userDetails = userDetailsService.loadUserById(userId.get());
 
                 Authentication authentication = new UsernamePasswordAuthenticationToken(
                         userDetails,
@@ -46,6 +46,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 );
 
                 SecurityContextHolder.getContext().setAuthentication(authentication);
+                // from the DB, not from the token
+                TenantContext.setSchoolId(userDetails.getUser().getSchool().getId());
             } catch (UsernameNotFoundException e) {
                 // user was deleted after the token was issued: continue unauthenticated,
                 // so the entry point answers 401
@@ -53,7 +55,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         }
 
-        filterChain.doFilter(request, response);
+        try {
+            filterChain.doFilter(request, response);
+        } finally {
+            // the thread is reused by requests of other schools
+            TenantContext.clear();
+        }
     }
 
     private String parseJwt(HttpServletRequest request) {

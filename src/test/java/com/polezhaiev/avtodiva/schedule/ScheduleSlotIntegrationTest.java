@@ -362,11 +362,7 @@ class ScheduleSlotIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void create_softDeletesOverlappingFreeSlotOfSameInstructorAndCar() throws Exception {
-        long freeSlotId = 1_000_000L;
-        jdbcTemplate.update("""
-                INSERT INTO schedule_slots (id, date, start_time, end_time, instructor_id, car_id, booked, is_deleted)
-                VALUES (?, ?, '10:00', '11:00', ?, ?, false, false)
-                """, freeSlotId, DATE, instructorA, carX);
+        long freeSlotId = insertFreeSlot(instructorA, carX, DATE, "10:00", "11:00");
 
         createSlotId(slot(instructorA, carX, student1, "10:00", "11:00"));
 

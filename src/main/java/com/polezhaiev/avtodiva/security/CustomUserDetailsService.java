@@ -23,7 +23,7 @@ public class CustomUserDetailsService implements UserDetailsService {
     }
 
     /** Soft-deleted users are not found, see @SQLRestriction in {@link User}. */
-    public UserDetails loadUserById(Long id) throws UsernameNotFoundException {
+    public CustomUserDetails loadUserById(Long id) throws UsernameNotFoundException {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with id: " + id));
 

@@ -3,6 +3,7 @@ package com.polezhaiev.avtodiva;
 import com.polezhaiev.avtodiva.model.auth.Role;
 import com.polezhaiev.avtodiva.model.auth.RoleName;
 import com.polezhaiev.avtodiva.model.auth.User;
+import com.polezhaiev.avtodiva.repository.SchoolRepository;
 import com.polezhaiev.avtodiva.repository.auth.RoleRepository;
 import com.polezhaiev.avtodiva.repository.auth.UserRepository;
 import java.time.LocalDate;
@@ -48,6 +49,9 @@ public abstract class AbstractIntegrationTest {
     /** Ids of slots inserted directly into the DB, far from the ones produced by the sequence. */
     private long nextFreeSlotId = 1_000_000L;
 
+    /** The school created by the Liquibase migrations. */
+    protected static final long DEFAULT_SCHOOL_ID = 1L;
+
     protected static final String PASSWORD = "Passw0rd!";
 
     @Autowired
@@ -66,6 +70,9 @@ public abstract class AbstractIntegrationTest {
     protected RoleRepository roleRepository;
 
     @Autowired
+    protected SchoolRepository schoolRepository;
+
+    @Autowired
     protected PasswordEncoder passwordEncoder;
 
     @BeforeEach
@@ -75,6 +82,7 @@ public abstract class AbstractIntegrationTest {
                                students, cars, users_roles, users
                 RESTART IDENTITY CASCADE
                 """);
+        jdbcTemplate.update("DELETE FROM schools WHERE id <> ?", DEFAULT_SCHOOL_ID);
     }
 
     protected String json(Object value) {
@@ -87,11 +95,16 @@ public abstract class AbstractIntegrationTest {
 
     /** Creates a user with the given roles directly in the DB and returns a JWT obtained via /api/auth/login. */
     protected String tokenFor(String email, RoleName... roleNames) throws Exception {
+        return tokenFor(DEFAULT_SCHOOL_ID, email, roleNames);
+    }
+
+    protected String tokenFor(long schoolId, String email, RoleName... roleNames) throws Exception {
         User user = new User();
         user.setEmail(email);
         user.setPassword(passwordEncoder.encode(PASSWORD));
         user.setFirstName("Test");
         user.setLastName("User");
+        user.setSchool(schoolRepository.getReferenceById(schoolId));
         Set<Role> roles = new java.util.HashSet<>();
         for (RoleName roleName : roleNames) {
             roles.add(roleRepository.findByName(roleName).orElseThrow());
@@ -136,9 +149,9 @@ public abstract class AbstractIntegrationTest {
     protected long insertFreeSlot(long instructorId, long carId, LocalDate date, String start, String end) {
         long id = nextFreeSlotId++;
         jdbcTemplate.update("""
-                INSERT INTO schedule_slots (id, date, start_time, end_time, instructor_id, car_id, booked, is_deleted)
-                VALUES (?, ?, ?::time, ?::time, ?, ?, false, false)
-                """, id, date, start, end, instructorId, carId);
+                INSERT INTO schedule_slots (id, date, start_time, end_time, instructor_id, car_id, booked, is_deleted, school_id)
+                SELECT ?, ?, ?::time, ?::time, i.id, ?, false, false, i.school_id FROM instructors i WHERE i.id = ?
+                """, id, date, start, end, carId, instructorId);
         return id;
     }
 

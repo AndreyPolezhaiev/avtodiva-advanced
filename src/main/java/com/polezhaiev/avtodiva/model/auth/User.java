@@ -1,9 +1,12 @@
 package com.polezhaiev.avtodiva.model.auth;
 
+import com.polezhaiev.avtodiva.model.School;
 import jakarta.persistence.*;
 
 import java.util.Set;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 
@@ -36,6 +39,13 @@ public class User {
             inverseJoinColumns = @JoinColumn(name = "role_id")
     )
     private Set<Role> roles;
+
+    /** Not a @TenantId: login has to find the user by email among all schools. */
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "school_id", nullable = false)
+    private School school;
 
     @Column(name = "is_deleted", nullable = false)
     private boolean isDeleted = false;

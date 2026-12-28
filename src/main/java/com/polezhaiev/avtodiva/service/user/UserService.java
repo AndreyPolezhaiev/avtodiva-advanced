@@ -9,8 +9,10 @@ import com.polezhaiev.avtodiva.mapper.UserMapper;
 import com.polezhaiev.avtodiva.model.auth.Role;
 import com.polezhaiev.avtodiva.model.auth.RoleName;
 import com.polezhaiev.avtodiva.model.auth.User;
+import com.polezhaiev.avtodiva.repository.SchoolRepository;
 import com.polezhaiev.avtodiva.repository.auth.RoleRepository;
 import com.polezhaiev.avtodiva.repository.auth.UserRepository;
+import com.polezhaiev.avtodiva.security.TenantContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -24,8 +26,11 @@ import java.util.stream.Collectors;
 @Transactional
 @RequiredArgsConstructor
 public class UserService {
+    private static final Long DEFAULT_SCHOOL_ID = 1L;
+
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final SchoolRepository schoolRepository;
     private final PasswordEncoder passwordEncoder;
     private final UserMapper userMapper;
 
@@ -45,11 +50,14 @@ public class UserService {
 
         user.setRoles(Set.of(defaultRole));
 
+        // TODO: replace with the onboarding of schools at multi-tenancy stage 4
+        user.setSchool(schoolRepository.getReferenceById(DEFAULT_SCHOOL_ID));
+
         userRepository.save(user);
     }
 
     public void updateUserRoles(Long userId, UpdateUserRolesRequestDto requestDto) {
-        User user = userRepository.findById(userId)
+        User user = userRepository.findByIdAndSchoolId(userId, TenantContext.getRequiredSchoolId())
                 .orElseThrow(() -> new EntityNotFoundException("User not found with id: " + userId));
 
         Set<Role> newRoles = requestDto.roleNames().stream()
@@ -63,14 +71,14 @@ public class UserService {
     }
 
     public List<UserResponseDto> findAll() {
-        return userRepository.findAll()
+        return userRepository.findAllBySchoolId(TenantContext.getRequiredSchoolId())
                 .stream()
                 .map(userMapper::toResponseDto)
                 .toList();
     }
 
     public void deleteById(Long id) {
-        User user = userRepository.findById(id).orElseThrow(
+        User user = userRepository.findByIdAndSchoolId(id, TenantContext.getRequiredSchoolId()).orElseThrow(
                 () -> new EntityNotFoundException("There is no registered user by id: " + id)
         );
 

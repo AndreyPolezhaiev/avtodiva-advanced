@@ -23,11 +23,12 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Applies changeset 005 to a separate database that already contains data, as in production, and rolls it back. */
+/** Applies changesets 005 and 006 to a separate database that already contains data, as in production, and rolls it back. */
 class SchoolsMigrationIntegrationTest extends AbstractIntegrationTest {
 
     private static final String DB_NAME = "schools_migration_test";
-    private static final String CHANGESET_FILE = "005__add_schools_and_lesson_price_to_slots.yaml";
+    private static final String CHANGESET_005 = "005__add_schools_and_lesson_price_to_slots.yaml";
+    private static final String CHANGESET_006 = "006__drop_school_id_defaults.yaml";
     private static final List<String> TABLES_WITH_SCHOOL = List.of(
             "users", "instructors", "cars", "students", "schedule_template", "schedule_slots", "weekends");
 
@@ -49,7 +50,7 @@ class SchoolsMigrationIntegrationTest extends AbstractIntegrationTest {
                 new ClassLoaderResourceAccessor(), database);
 
         List<ChangeSet> all = liquibase.listUnrunChangeSets(new Contexts(), new LabelExpression());
-        int before005 = (int) all.stream().takeWhile(changeSet -> !isFrom005(changeSet)).count();
+        int before005 = (int) all.stream().takeWhile(changeSet -> !isFrom(changeSet, CHANGESET_005)).count();
         liquibase.update(before005, "");
         connection.setAutoCommit(true);
 
@@ -76,14 +77,19 @@ class SchoolsMigrationIntegrationTest extends AbstractIntegrationTest {
         jdbcTemplate.execute("DROP DATABASE IF EXISTS " + DB_NAME + " WITH (FORCE)");
     }
 
-    private static boolean isFrom005(ChangeSet changeSet) {
-        return changeSet.getFilePath().endsWith(CHANGESET_FILE);
+    private static boolean isFrom(ChangeSet changeSet, String file) {
+        return changeSet.getFilePath().endsWith(file);
     }
 
     /** Applies only 005, so that later migrations don't affect this test. */
     private int apply005() throws Exception {
+        return apply(CHANGESET_005);
+    }
+
+    /** The changesets of the file must be the next ones to run. */
+    private int apply(String file) throws Exception {
         int count = (int) liquibase.listUnrunChangeSets(new Contexts(), new LabelExpression()).stream()
-                .filter(SchoolsMigrationIntegrationTest::isFrom005).count();
+                .filter(changeSet -> isFrom(changeSet, file)).count();
         liquibase.update(count, "");
         connection.setAutoCommit(true);
         return count;
@@ -157,6 +163,33 @@ class SchoolsMigrationIntegrationTest extends AbstractIntegrationTest {
         assertThatThrownBy(() -> db.update(
                 "INSERT INTO students (name, phone_number, school_id) VALUES ('Dup', '380500000001', 1)"))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private List<String> schoolIdDefaults() {
+        return db.queryForList("""
+                SELECT table_name || '=' || column_default FROM information_schema.columns
+                WHERE table_schema = 'public' AND column_name = 'school_id' AND column_default IS NOT NULL
+                """, String.class);
+    }
+
+    @Test
+    void changeset006_dropsDefaultSchool_andRollbackRestoresIt() throws Exception {
+        String insertWithoutSchool = "INSERT INTO cars (name) VALUES ('No school')";
+        String[] allDefaults = TABLES_WITH_SCHOOL.stream().map(table -> table + "=1").toArray(String[]::new);
+        apply005();
+        assertThat(schoolIdDefaults()).containsExactlyInAnyOrder(allDefaults);
+
+        int count = apply(CHANGESET_006);
+
+        assertThat(count).isEqualTo(1);
+        assertThat(schoolIdDefaults()).isEmpty();
+        assertThatThrownBy(() -> db.update(insertWithoutSchool)).isInstanceOf(DataIntegrityViolationException.class);
+
+        liquibase.rollback(count, "");
+        connection.setAutoCommit(true);
+
+        assertThat(schoolIdDefaults()).containsExactlyInAnyOrder(allDefaults);
+        assertThat(db.update(insertWithoutSchool)).isEqualTo(1);
     }
 
     @Test
