@@ -11,11 +11,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.JsonNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -30,34 +28,29 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
     @Value("${jwt.secret}")
     private String jwtSecret;
 
-    private ResultActions register(String email, String password, String repeatPassword) throws Exception {
-        return mockMvc.perform(post("/api/auth/registration")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(json(Map.of(
-                        "email", email,
-                        "password", password,
-                        "repeatPassword", repeatPassword,
-                        "firstName", "Ivan",
-                        "lastName", "Petrenko"
-                ))));
-    }
-
-    private String registerAndLoginAsUser() throws Exception {
-        register(EMAIL, PASSWORD, PASSWORD).andExpect(status().isCreated());
-        return login(EMAIL, PASSWORD);
+    /** ROLE_USER is no longer assigned, but such users may still exist in the DB. */
+    private String loginAsUser() throws Exception {
+        return tokenFor(EMAIL, RoleName.ROLE_USER);
     }
 
     @Test
-    void registration_createsUserWithRoleUser_andLoginReturnsJwt() throws Exception {
-        register(EMAIL, PASSWORD, PASSWORD).andExpect(status().isCreated());
+    void openRegistration_noLongerExists() throws Exception {
+        mockMvc.perform(post("/api/auth/registration")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of(
+                                "email", EMAIL,
+                                "password", PASSWORD,
+                                "repeatPassword", PASSWORD,
+                                "firstName", "Ivan",
+                                "lastName", "Petrenko"))))
+                .andExpect(status().isNotFound());
 
-        assertThat(userRepository.findByEmail(EMAIL)).hasValueSatisfying(user -> {
-            assertThat(user.getPassword()).isNotEqualTo(PASSWORD); // stored hashed
-            assertThat(user.getRoles()).extracting(role -> role.getName()).containsExactly(RoleName.ROLE_USER);
-        });
+        assertThat(userRepository.findByEmail(EMAIL)).isEmpty();
+    }
 
-        String token = login(EMAIL, PASSWORD);
-        assertThat(token.split("\\.")).hasSize(3);
+    @Test
+    void login_returnsJwt() throws Exception {
+        assertThat(loginAsUser().split("\\.")).hasSize(3);
     }
 
     @Test
@@ -69,31 +62,8 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void registration_withDuplicateEmail_returns409() throws Exception {
-        register(EMAIL, PASSWORD, PASSWORD).andExpect(status().isCreated());
-
-        register(EMAIL, PASSWORD, PASSWORD)
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.status").value(409))
-                .andExpect(jsonPath("$.error").value("Conflict"))
-                .andExpect(jsonPath("$.message", containsString(EMAIL)))
-                .andExpect(jsonPath("$.path").value("/api/auth/registration"))
-                .andExpect(jsonPath("$.timestamp").exists());
-    }
-
-    @Test
-    void registration_withMismatchedPasswords_returns400() throws Exception {
-        register(EMAIL, PASSWORD, "Other0ne!!")
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.message", containsString("Passwords don't match")));
-
-        assertThat(userRepository.findByEmail(EMAIL)).isEmpty();
-    }
-
-    @Test
     void login_withWrongPassword_returns401() throws Exception {
-        register(EMAIL, PASSWORD, PASSWORD).andExpect(status().isCreated());
+        loginAsUser();
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -150,7 +120,7 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void request_withTokenOfDeletedUser_returns401() throws Exception {
-        String userToken = registerAndLoginAsUser();
+        String userToken = loginAsUser();
         long userId = userRepository.findByEmail(EMAIL).orElseThrow().getId();
 
         mockMvc.perform(delete("/api/users/{id}", userId).header("Authorization", bearer(adminToken())))
@@ -167,7 +137,7 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void adminApi_withRoleUser_returns403() throws Exception {
-        String userToken = registerAndLoginAsUser();
+        String userToken = loginAsUser();
         long userId = userRepository.findByEmail(EMAIL).orElseThrow().getId();
 
         mockMvc.perform(put("/api/admin/users/{id}/roles", userId)
@@ -183,33 +153,42 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void adminOnlyEndpoint_withRoleUser_returns403() throws Exception {
-        String userToken = registerAndLoginAsUser();
+        String userToken = loginAsUser();
 
         mockMvc.perform(get("/api/users/all").header("Authorization", bearer(userToken)))
                 .andExpect(status().isForbidden());
     }
 
     @Test
-    void adminApi_withRoleAdmin_changesRoles() throws Exception {
+    void adminApi_withRoleAdmin_assignsOnlyRoleAdmin() throws Exception {
         String adminToken = adminToken();
-        register(EMAIL, PASSWORD, PASSWORD).andExpect(status().isCreated());
+        loginAsUser();
         long userId = userRepository.findByEmail(EMAIL).orElseThrow().getId();
 
         mockMvc.perform(put("/api/admin/users/{id}/roles", userId)
                         .header("Authorization", bearer(adminToken))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(Map.of("roleNames", List.of("ROLE_INSTRUCTOR")))))
-                .andExpect(status().isOk());
+                .andExpect(status().isBadRequest());
+        assertThat(rolesOf(EMAIL, adminToken)).containsExactly("ROLE_USER");
 
+        mockMvc.perform(put("/api/admin/users/{id}/roles", userId)
+                        .header("Authorization", bearer(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("roleNames", List.of("ROLE_ADMIN")))))
+                .andExpect(status().isOk());
+        assertThat(rolesOf(EMAIL, adminToken)).containsExactly("ROLE_ADMIN");
+    }
+
+    private List<String> rolesOf(String email, String adminToken) throws Exception {
         JsonNode users = readJson(mockMvc.perform(get("/api/users/all")
                         .header("Authorization", bearer(adminToken)))
                 .andExpect(status().isOk())
                 .andReturn());
         JsonNode user = users.valueStream()
-                .filter(node -> EMAIL.equals(node.get("email").asString()))
+                .filter(node -> email.equals(node.get("email").asString()))
                 .findFirst().orElseThrow();
-        assertThat(user.get("roles").valueStream().map(role -> role.get("name").asString()).toList())
-                .containsExactly("ROLE_INSTRUCTOR");
+        return user.get("roles").valueStream().map(role -> role.get("name").asString()).toList();
     }
 
     @Test

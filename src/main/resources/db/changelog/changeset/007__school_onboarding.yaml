@@ -1,0 +1,38 @@
+databaseChangeLog:
+  - logicalFilePath: db/changelog/changeset/007__school_onboarding.yaml
+  # Schools are activated by hand in the DB, so a typo in the status must be rejected here: the application can't read
+  # a school with an unknown status.
+  - changeSet:
+      id: 20261230-17-restrict-school-status
+      author: polezhaiev
+      changes:
+        - sql:
+            sql: ALTER TABLE schools ADD CONSTRAINT chk_schools_status CHECK (status IN ('PENDING', 'ACTIVE', 'BLOCKED'))
+      rollback:
+        - sql:
+            sql: ALTER TABLE schools DROP CONSTRAINT chk_schools_status
+
+  # Neither registration of a school nor creation of an employee asks for a name
+  - changeSet:
+      id: 20261230-18-make-user-names-optional
+      author: polezhaiev
+      changes:
+        - sql:
+            sql: ALTER TABLE users ALTER COLUMN first_name DROP NOT NULL, ALTER COLUMN last_name DROP NOT NULL
+      rollback:
+        - sql:
+            sql: |
+              UPDATE users SET first_name = COALESCE(first_name, ''), last_name = COALESCE(last_name, '')
+              WHERE first_name IS NULL OR last_name IS NULL;
+              ALTER TABLE users ALTER COLUMN first_name SET NOT NULL, ALTER COLUMN last_name SET NOT NULL;
+
+  # Tokens issued before this moment are rejected; null if the password has never been changed
+  - changeSet:
+      id: 20261230-19-add-password-changed-at-to-users
+      author: polezhaiev
+      changes:
+        - sql:
+            sql: ALTER TABLE users ADD COLUMN password_changed_at timestamp with time zone
+      rollback:
+        - sql:
+            sql: ALTER TABLE users DROP COLUMN password_changed_at

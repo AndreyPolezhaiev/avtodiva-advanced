@@ -302,17 +302,6 @@ class TenantIsolationIntegrationTest extends AbstractTenantIntegrationTest {
         assertThat(snapshot(b)).isEqualTo(before);
     }
 
-    @Test
-    void registeredUser_getsIntoDefaultSchool() throws Exception {
-        call(null, POST, "/api/auth/registration", Map.of(
-                "email", "new@avtodiva.test", "password", PASSWORD, "repeatPassword", PASSWORD,
-                "firstName", "New", "lastName", "User")).andExpect(status().isCreated());
-
-        long id = userRepository.findByEmail("new@avtodiva.test").orElseThrow().getId();
-        assertThat(schoolOf("users", id)).isEqualTo(DEFAULT_SCHOOL_ID);
-        assertThat(ids(b.token(), "/api/users/all")).containsExactly(b.adminId());
-    }
-
     // ---- inserts ----
 
     @Test
@@ -343,7 +332,8 @@ class TenantIsolationIntegrationTest extends AbstractTenantIntegrationTest {
             "GET, /api/cars/all", "GET, /api/instructors/all", "GET, /api/students/all", "GET, /api/students/search",
             "GET, /api/schedule/search", "GET, /api/weekends/search", "GET, /api/template/all", "GET, /api/users/all",
             "GET, /api/cars/1", "PUT, /api/cars/1", "DELETE, /api/cars/1", "POST, /api/cars",
-            "DELETE, /api/users/1", "PUT, /api/admin/users/1/roles", "POST, /api/slot-generator/generate"})
+            "DELETE, /api/users/1", "POST, /api/users", "PUT, /api/users/me/password",
+            "PUT, /api/admin/users/1/password", "PUT, /api/admin/users/1/roles", "POST, /api/slot-generator/generate"})
     void withoutToken_returns401(String method, String url) throws Exception {
         call(null, HttpMethod.valueOf(method), url, null)
                 .andExpect(status().isUnauthorized())

@@ -6,6 +6,7 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -69,6 +70,11 @@ public class JwtUtil {
         } catch (NumberFormatException e) {
             return Optional.empty();
         }
+    }
+
+    /** With a precision of seconds, as everything in JWT. */
+    public Optional<Instant> getIssuedAt(String token) {
+        return Optional.ofNullable(getClaimsFromToken(token, Claims::getIssuedAt)).map(Date::toInstant);
     }
 
     private <T> T getClaimsFromToken(String token, Function<Claims, T> claimsResolver) {

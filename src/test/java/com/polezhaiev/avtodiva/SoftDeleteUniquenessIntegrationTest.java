@@ -1,5 +1,6 @@
 package com.polezhaiev.avtodiva;
 
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -23,15 +24,14 @@ class SoftDeleteUniquenessIntegrationTest extends AbstractIntegrationTest {
                 .content(json(Map.of("name", name, "phoneNumber", PHONE))));
     }
 
-    private ResultActions register() throws Exception {
-        return mockMvc.perform(post("/api/auth/registration")
+    private ResultActions createUser(String token) throws Exception {
+        return mockMvc.perform(post("/api/users")
+                .header("Authorization", bearer(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json(Map.of(
                         "email", EMAIL,
                         "password", PASSWORD,
-                        "repeatPassword", PASSWORD,
-                        "firstName", "Ivan",
-                        "lastName", "Petrenko"))));
+                        "roles", List.of("ROLE_ADMIN")))));
     }
 
     @Test
@@ -53,15 +53,15 @@ class SoftDeleteUniquenessIntegrationTest extends AbstractIntegrationTest {
     @Test
     void userEmail_canBeReusedAfterDeletion_butNotWhileActive() throws Exception {
         String token = adminToken();
-        register().andExpect(status().isCreated());
-        register().andExpect(status().isConflict());
+        createUser(token).andExpect(status().isCreated());
+        createUser(token).andExpect(status().isConflict());
         long firstId = userRepository.findByEmail(EMAIL).orElseThrow().getId();
 
         mockMvc.perform(delete("/api/users/{id}", firstId).header("Authorization", bearer(token)))
                 .andExpect(status().isNoContent());
 
-        register().andExpect(status().isCreated());
-        register().andExpect(status().isConflict());
+        createUser(token).andExpect(status().isCreated());
+        createUser(token).andExpect(status().isConflict());
 
         assertThat(userRepository.findByEmail(EMAIL).orElseThrow().getId()).isNotEqualTo(firstId);
         assertThat(login(EMAIL, PASSWORD)).isNotBlank();

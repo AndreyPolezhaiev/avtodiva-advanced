@@ -16,7 +16,7 @@ public class CustomUserDetailsService implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        User user = userRepository.findByEmail(email)
+        User user = userRepository.findByEmailWithSchool(email)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + email));
 
         return new CustomUserDetails(user);
@@ -24,7 +24,7 @@ public class CustomUserDetailsService implements UserDetailsService {
 
     /** Soft-deleted users are not found, see @SQLRestriction in {@link User}. */
     public CustomUserDetails loadUserById(Long id) throws UsernameNotFoundException {
-        User user = userRepository.findById(id)
+        User user = userRepository.findByIdWithSchool(id)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with id: " + id));
 
         return new CustomUserDetails(user);

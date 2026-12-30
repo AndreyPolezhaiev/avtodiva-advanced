@@ -24,8 +24,9 @@ public class School {
     @Column(nullable = false)
     private String slug;
 
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private String status = "ACTIVE";
+    private SchoolStatus status = SchoolStatus.ACTIVE;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

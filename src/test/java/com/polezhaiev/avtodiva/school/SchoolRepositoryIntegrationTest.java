@@ -2,6 +2,7 @@ package com.polezhaiev.avtodiva.school;
 
 import com.polezhaiev.avtodiva.AbstractIntegrationTest;
 import com.polezhaiev.avtodiva.model.School;
+import com.polezhaiev.avtodiva.model.SchoolStatus;
 import com.polezhaiev.avtodiva.repository.SchoolRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,7 +24,7 @@ class SchoolRepositoryIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(school.getName()).isEqualTo("Avtodiva");
         assertThat(school.getSlug()).isEqualTo("avtodiva");
-        assertThat(school.getStatus()).isEqualTo("ACTIVE");
+        assertThat(school.getStatus()).isEqualTo(SchoolStatus.ACTIVE);
         assertThat(school.getCreatedAt()).isNotNull();
         assertThat(school.isDeleted()).isFalse();
     }
@@ -33,7 +34,7 @@ class SchoolRepositoryIntegrationTest extends AbstractIntegrationTest {
         School saved = saveSchool("Second", "second");
 
         assertThat(saved.getId()).isGreaterThan(1L);
-        assertThat(saved.getStatus()).isEqualTo("ACTIVE");
+        assertThat(saved.getStatus()).isEqualTo(SchoolStatus.ACTIVE);
         assertThat(saved.getCreatedAt()).isNotNull();
     }
 
