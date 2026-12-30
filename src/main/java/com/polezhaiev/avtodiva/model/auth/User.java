@@ -3,6 +3,7 @@ package com.polezhaiev.avtodiva.model.auth;
 import com.polezhaiev.avtodiva.model.School;
 import jakarta.persistence.*;
 
+import java.time.Instant;
 import java.util.Set;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -26,10 +27,14 @@ public class User {
     @Column(name = "password", nullable = false)
     private String password;
 
-    @Column(name = "first_name", nullable = false)
+    /** Tokens issued earlier are not accepted. Null if the password has never been changed. */
+    @Column(name = "password_changed_at")
+    private Instant passwordChangedAt;
+
+    @Column(name = "first_name")
     private String firstName;
 
-    @Column(name = "last_name", nullable = false)
+    @Column(name = "last_name")
     private String lastName;
 
     @ManyToMany(fetch = FetchType.EAGER)

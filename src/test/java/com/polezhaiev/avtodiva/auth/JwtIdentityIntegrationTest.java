@@ -46,11 +46,11 @@ class JwtIdentityIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.message").value("Authentication is required to access this resource"));
     }
 
-    private ResultActions changeRoles(String token, long userId, RoleName role) throws Exception {
+    private ResultActions changeRoles(String token, long userId, RoleName... roles) throws Exception {
         return mockMvc.perform(put("/api/admin/users/{id}/roles", userId)
                 .header("Authorization", bearer(token))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(json(Map.of("roleNames", List.of(role.name())))));
+                .content(json(Map.of("roleNames", roles))));
     }
 
     private void deleteUser(String adminToken, long userId) throws Exception {
@@ -136,7 +136,7 @@ class JwtIdentityIntegrationTest extends AbstractIntegrationTest {
         long userId = userId(EMAIL);
         changeRoles(oldToken, userId, RoleName.ROLE_ADMIN).andExpect(status().isOk());
 
-        changeRoles(adminToken, userId, RoleName.ROLE_USER).andExpect(status().isOk());
+        changeRoles(adminToken, userId).andExpect(status().isOk());
 
         // the token still claims ROLE_ADMIN, but the DB doesn't
         changeRoles(oldToken, userId, RoleName.ROLE_ADMIN).andExpect(status().isForbidden());

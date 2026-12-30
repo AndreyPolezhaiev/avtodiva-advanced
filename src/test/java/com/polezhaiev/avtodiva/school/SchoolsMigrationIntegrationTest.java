@@ -23,12 +23,13 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Applies changesets 005 and 006 to a separate database that already contains data, as in production, and rolls it back. */
+/** Applies changesets 005 - 007 to a separate database that already contains data, as in production, and rolls it back. */
 class SchoolsMigrationIntegrationTest extends AbstractIntegrationTest {
 
     private static final String DB_NAME = "schools_migration_test";
     private static final String CHANGESET_005 = "005__add_schools_and_lesson_price_to_slots.yaml";
     private static final String CHANGESET_006 = "006__drop_school_id_defaults.yaml";
+    private static final String CHANGESET_007 = "007__school_onboarding.yaml";
     private static final List<String> TABLES_WITH_SCHOOL = List.of(
             "users", "instructors", "cars", "students", "schedule_template", "schedule_slots", "weekends");
 
@@ -190,6 +191,37 @@ class SchoolsMigrationIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(schoolIdDefaults()).containsExactlyInAnyOrder(allDefaults);
         assertThat(db.update(insertWithoutSchool)).isEqualTo(1);
+    }
+
+    @Test
+    void changeset007_changesSchoolsAndUsers_andRollbackRestoresThem() throws Exception {
+        String insertUnknownStatus = "INSERT INTO schools (name, slug, status) VALUES ('S', 's', 'Active')";
+        String insertUserWithoutName = "INSERT INTO users (email, password, school_id) VALUES (?, 'x', 1)";
+        apply005();
+        apply(CHANGESET_006);
+
+        int count = apply(CHANGESET_007);
+
+        assertThat(db.queryForObject("SELECT status FROM schools WHERE id = 1", String.class)).isEqualTo("ACTIVE");
+        assertThatThrownBy(() -> db.update(insertUnknownStatus)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(db.update(insertUserWithoutName, "b@b.test")).isEqualTo(1);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM users WHERE password_changed_at IS NULL", Integer.class))
+                .isEqualTo(2);
+
+        liquibase.rollback(count, "");
+        connection.setAutoCommit(true);
+
+        assertThat(db.queryForObject("SELECT first_name || last_name FROM users WHERE email = 'b@b.test'",
+                String.class)).isEmpty();
+        assertThat(db.queryForObject("SELECT first_name FROM users WHERE email = 'a@a.test'", String.class))
+                .isEqualTo("A");
+        assertThatThrownBy(() -> db.update(insertUserWithoutName, "c@c.test"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(db.update(insertUnknownStatus)).isEqualTo(1);
+        assertThat(db.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.columns
+                WHERE table_name = 'users' AND column_name = 'password_changed_at'
+                """, Integer.class)).isZero();
     }
 
     @Test
